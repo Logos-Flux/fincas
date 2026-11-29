@@ -793,30 +793,36 @@ def sales_invoice_reconcile(request, token):
             return Response({"ok": True, "status": invoice.status})
 
         if event == "processing":
-            # Idempotency — one Payment row per PI.
-            existing = Payment.objects.filter(
-                transaction_id=pi_id, payment_type=Payment.PaymentType.PAYMENT
-            ).first()
-            invoice.status = SalesInvoice.Status.PROCESSING
-            invoice.save(update_fields=["status", "updated_at"])
-            if not existing:
-                Payment.objects.create(
-                    order=order,
-                    invoice=invoice,
-                    payment_method=(
+            # Idempotency — one Payment row per PI. get_or_create (not a
+            # filter-then-create check) because two "processing" webhook
+            # deliveries for the same PI can both pass a plain existence
+            # check before either has inserted; the loser then hit the
+            # DB-level uniq_payment_txn constraint as an uncaught
+            # IntegrityError (a 500 that also rolled back the invoice status
+            # update). get_or_create runs the insert in a savepoint and reads
+            # the winner's row on that error, as the "paid" branch does.
+            Payment.objects.get_or_create(
+                transaction_id=pi_id,
+                payment_type=Payment.PaymentType.PAYMENT,
+                defaults={
+                    "order": order,
+                    "invoice": invoice,
+                    "payment_method": (
                         Payment.PaymentMethod.ACH
                         if method == "ach"
                         else Payment.PaymentMethod.CREDIT_CARD
                     ),
-                    payment_provider=Payment.PaymentProvider.STRIPE,
-                    transaction_id=pi_id,
-                    amount=amount,
-                    net_amount=amount,
-                    convenience_fee=convenience_fee,
-                    status=Payment.Status.PENDING,
-                    payment_date=None,
-                    company=invoice.company,
-                )
+                    "payment_provider": Payment.PaymentProvider.STRIPE,
+                    "amount": amount,
+                    "net_amount": amount,
+                    "convenience_fee": convenience_fee,
+                    "status": Payment.Status.PENDING,
+                    "payment_date": None,
+                    "company": invoice.company,
+                },
+            )
+            invoice.status = SalesInvoice.Status.PROCESSING
+            invoice.save(update_fields=["status", "updated_at"])
             order.stripe_payment_intent_id = pi_id
             order.save(update_fields=["stripe_payment_intent_id", "updated_at"])
             return Response({"ok": True, "status": invoice.status})

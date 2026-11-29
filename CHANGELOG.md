@@ -7,6 +7,26 @@ All notable changes to Fincas are listed here. The format follows
 [docs/releases/](docs/releases/): what to do before upgrading, behavior
 changes, known limitations and the migration list.
 
+## 0.4.7
+
+A fix for payments reported twice at the same moment. No migration, no new
+settings. v0.4.6 plus this change; the dependency ranges are unchanged
+(Django 6.0, mcp 1). Full notes: [docs/releases/v0.4.7.md](docs/releases/v0.4.7.md).
+
+### Fixed
+
+- Two simultaneous requests recording the same payment no longer end in a 500.
+  The pay-by-link reconcile endpoint (`.../sales-invoices/by-token/<token>/reconcile/`)
+  handled two `processing` deliveries for one PaymentIntent with a
+  check-then-insert, so the second could hit the `uniq_payment_txn` constraint
+  and roll back the invoice status update with it; it now uses `get_or_create`,
+  as the `paid` event already did. `POST /api/v1/payments/payments/` had the
+  same race on `payment_number` and on `transaction_id`: the request that
+  loses now gets the stored payment back with 200 when it is the same payment
+  (same order, amount, type and status), and 409 `payment_conflict` when the
+  stored row is a different one, so a payment is never reported recorded when
+  it was not. Any other integrity error still surfaces.
+
 ## 0.4.6
 
 The assistant can work an order's fulfilment: default vendors, split

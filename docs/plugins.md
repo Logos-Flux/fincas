@@ -393,6 +393,37 @@ class EbayPlugin(BasePlugin):
   compared as written, so two different patterns matching one URL are not
   detected.
 
+### ASGI mounts
+
+A plugin that must speak something a Django view cannot (a streaming protocol
+with its own startup and shutdown) can serve a path prefix with its own ASGI
+application:
+
+```python
+class McpServerPlugin(BasePlugin):
+    name = "mcp_server"
+
+    def get_asgi_mounts(self):
+        from .server import build_app      # import the heavy library only when enabled
+        return {"/mcp/": build_app()}
+```
+
+- **The application gets the request untouched.** No Django middleware,
+  session, CSRF check, `ALLOWED_HOSTS` check or throttle runs for a mounted
+  path. The application must authenticate every request itself.
+- **It gets the server's startup and shutdown events** (the ASGI lifespan
+  protocol). A mount that refuses to start stops the server from starting.
+- **Prefixes fail closed.** A prefix is written `/name/`. One that overlaps
+  `/api/`, `/erp/`, `/admin/`, `/static/` or `/media/`, or another plugin's
+  mount, raises `ImproperlyConfigured` at startup.
+- **No mounts, no change.** `config/asgi.py` serves Django's own ASGI
+  application object unless some plugin returns a mount; only then is a
+  dispatcher put in front of it.
+- **The project must run under ASGI** (`uvicorn config.asgi:application`). A
+  WSGI server never sees a mount.
+
+The shipped example is the MCP server add-on, `golden_erp/addons/mcp_server`.
+
 ## 5b. Template slots
 
 A page offers a **slot** where plugins add markup without shadowing the

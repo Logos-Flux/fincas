@@ -132,12 +132,24 @@ class CategoryViewSet(PublicCatalogReadMixin, viewsets.ModelViewSet):
 
 
 class CatalogStaffWritePermission(BasePermission):
-    """Catalog writes need ERP staff (or a superuser, e.g. the API-key service)."""
+    """Catalog writes need ERP staff, or a service account acting within its contract.
+
+    ``PrincipalPermission`` runs first and has already held a service account
+    to its role's ``add_`` / ``change_`` / ``delete_product`` permissions and
+    its pinned company. The storefront identity never writes the catalog,
+    whatever its group holds.
+    """
 
     def has_permission(self, request, view):
         from core.permissions import is_staff_principal
+        from core.service_accounts import is_service_account, is_storefront_user
 
-        return is_staff_principal(request.user)
+        user = request.user
+        if is_service_account(user):
+            # A machine identity only: an account a person can sign in to is
+            # not one, whatever its name or group.
+            return not is_storefront_user(user) and not user.has_usable_password()
+        return is_staff_principal(user)
 
 
 class ProductViewSet(CompanyScopedViewSet):
@@ -160,7 +172,8 @@ class ProductViewSet(CompanyScopedViewSet):
         # Writes stay behind auth — and behind the storefront guest gate:
         # the low-privilege storefront identity holds no catalog write
         # permissions (F-037).
-        # ...and behind ERP staff: catalog writes are an ERP action. Without
+        # ...and behind ERP staff or a service contract: catalog writes are an
+        # ERP action. Without
         # this, any authenticated non-staff account with no company (a shopper
         # login) could POST a product into ANY company, because company
         # enforcement on create is a no-op for company-less callers.
@@ -168,6 +181,24 @@ class ProductViewSet(CompanyScopedViewSet):
     filterset_fields = ["brand", "product_type", "is_active", "visible_on_website", "company"]
     search_fields = ["title", "part_number", "slug"]
     ordering_fields = ["title", "created_at"]
+
+    def _full_reader(self) -> bool:
+        """Staff, or a service account whose role holds ``view_product``.
+
+        Such a caller reads its company's whole catalog, hidden rows and
+        costs included, so that it can read back a product it has written.
+        """
+        cached = getattr(self.request, "_full_catalog_reader", None)
+        if cached is None:
+            cached = self.request.method in SAFE_METHODS and full_catalog_reader(self.request, self)
+            cached = cached or is_staff_reader(self.request)
+            self.request._full_catalog_reader = cached
+        return cached
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        context["full_catalog_reader"] = self._full_reader()
+        return context
 
     def get_queryset(self):
         # READS: the catalog is public data. Anyone who isn't ERP staff —
@@ -182,7 +213,7 @@ class ProductViewSet(CompanyScopedViewSet):
         user = getattr(self.request, "user", None)
         if user is None or not user.is_authenticated:
             queryset = self.queryset.filter(visible_on_website=True, is_active=True)
-        elif not is_staff_reader(self.request) and self.request.method in SAFE_METHODS:
+        elif not self._full_reader() and self.request.method in SAFE_METHODS:
             queryset = self.queryset.filter(visible_on_website=True, is_active=True)
         else:
             queryset = super().get_queryset()
@@ -200,7 +231,7 @@ class ProductViewSet(CompanyScopedViewSet):
         params = self.request.query_params
         # Public readers resolve slugs against public rows only: a hidden
         # category or brand (or a hidden branch of the tree) lists nothing.
-        public = not is_staff_reader(self.request)
+        public = not self._full_reader()
         category_slug = params.get("category_slug")
         if category_slug:
             ids = CategoryIndex.build().subtree_ids(category_slug, public_only=public)
@@ -218,7 +249,7 @@ class ProductViewSet(CompanyScopedViewSet):
         if (
             self.action == "list"
             and self.request.query_params.get("detail") == "true"
-            and is_staff_reader(self.request)
+            and self._full_reader()
         ):
             return ProductDetailSerializer
         if self.action == "list":

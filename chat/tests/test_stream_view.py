@@ -466,3 +466,88 @@ class SessionDetailModelKeyTests(_ExecutorConnectionsClosed, TransactionTestCase
         session = ChatSession.objects.create(user=self.user, model_id="totally-bogus")
         resp = self.client.get(f"/erp/chat/sessions/{session.id}/")
         assert resp.json()["model_id"] in MODELS
+
+
+class ToolCallAuditTests(_ExecutorConnectionsClosed, TransactionTestCase):
+    """A tool call that can change something is recorded with the person."""
+
+    def setUp(self):
+        from chat.llm.registry import get_model
+        from core.models import Company, UserProfile
+
+        self.user = User.objects.create_user(username="chat_audit_test", password="test-password")
+        self.profile = UserProfile.objects.create(
+            user=self.user, company=Company.objects.create(name="Example Supply, Inc"))
+        self.session = ChatSession.objects.create(user=self.user)
+        ChatMessage.objects.create(session=self.session, role="user", content="hello", context={})
+        self.model_config = get_model("claude-sonnet-5")
+
+    def _turn(self, name, arguments, result):
+        async def fake_execute(_name, _arguments):
+            return result
+
+        sequences = [
+            [ToolUse(id="toolu_1", name=name, input=arguments), TurnEnd(stop_reason="tool_use")],
+            [TextDelta(text="Done."), TurnEnd(stop_reason="end_turn")],
+        ]
+        with patch("chat.views.AnthropicAdapter.stream", new=_fake_stream(sequences)), \
+                patch("chat.views.execute_tool_call", new=fake_execute):
+            asyncio.run(_drive(self.session, {"path": "/erp/"}, self.model_config))
+
+    def _rows(self):
+        from core.models import AuditLog
+
+        return list(AuditLog.objects.filter(action="chat_tool_call"))
+
+    def test_a_write_is_recorded_with_the_signed_in_person(self):
+        self._turn("update_order", {"order_id": "o-1", "fields": {"status_note": "x"}}, {"id": "o-1"})
+        (row,) = self._rows()
+        self.assertEqual(row.user, self.profile)
+        self.assertEqual(row.object_id, self.session.pk)
+        self.assertEqual(row.changes["tool"], "update_order")
+        self.assertEqual(row.changes["arguments"]["order_id"], "o-1")
+        self.assertEqual(row.changes["username"], "chat_audit_test")
+        self.assertFalse(row.changes["failed"])
+
+    def test_a_refused_write_is_recorded_as_failed(self):
+        self._turn("move_stage", {"engagement_id": "e-1"}, {"error": "ERPPermissionError", "message": "no"})
+        (row,) = self._rows()
+        self.assertTrue(row.changes["failed"])
+
+    def test_a_read_is_not_recorded(self):
+        for name in ("get_order", "list_orders", "find_brand"):
+            self._turn(name, {}, {"ok": True})
+        self.assertEqual(self._rows(), [])
+
+    def test_a_write_is_recorded_even_when_the_browser_leaves(self):
+        from chat.views import ChatStreamView
+
+        async def fake_execute(_name, _arguments):
+            return {"id": "o-1"}
+
+        async def leave_at_the_result():
+            turn = ChatStreamView()._run_turn(self.session, {"path": "/erp/"}, self.model_config)
+            async for event in turn:
+                if event["type"] == "tool_result":
+                    break
+            await turn.aclose()
+
+        sequences = [[ToolUse(id="toolu_1", name="update_order", input={}), TurnEnd(stop_reason="tool_use")]]
+        with patch("chat.views.AnthropicAdapter.stream", new=_fake_stream(sequences)), \
+                patch("chat.views.execute_tool_call", new=fake_execute):
+            asyncio.run(leave_at_the_result())
+        self.assertEqual(len(self._rows()), 1)
+
+    def test_a_call_that_crashes_is_recorded_as_failed(self):
+        async def fake_execute(_name, _arguments):
+            raise RuntimeError("boom")
+
+        sequences = [[ToolUse(id="toolu_1", name="update_order", input={}), TurnEnd(stop_reason="tool_use")]]
+        with patch("chat.views.AnthropicAdapter.stream", new=_fake_stream(sequences)), \
+                patch("chat.views.execute_tool_call", new=fake_execute):
+            try:
+                asyncio.run(_drive(self.session, {"path": "/erp/"}, self.model_config))
+            except RuntimeError:
+                pass
+        (row,) = self._rows()
+        self.assertTrue(row.changes["failed"])

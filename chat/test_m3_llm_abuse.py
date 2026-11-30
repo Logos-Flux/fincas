@@ -51,7 +51,7 @@ class ToolAllowlistTests(TestCase):
                     asyncio.run(execute_tool_call(name, {}))
 
     def test_exposed_schemas_match_registry(self):
-        from erp_assist import mcp_adapter
+        from golden_erp.addons.mcp_server.tools import mcp_adapter
 
         registry = {
             t.name for t in mcp_adapter.mcp._tool_manager.list_tools()

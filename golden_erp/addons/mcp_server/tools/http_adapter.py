@@ -17,7 +17,7 @@ Planned structure when we turn it on:
         async with ERPClient.from_env() as client:
             return await products_core.list_products(client, search=search, limit=limit)
 
-Run with: uvicorn erp_assist.http_adapter:app --host 127.0.0.1 --port 8765
+Run with: uvicorn golden_erp.addons.mcp_server.tools.http_adapter:app --host 127.0.0.1 --port 8765
 
 Auth sketch: a FastAPI dependency validates the Cf-Access-Jwt-Assertion header
 issued by Cloudflare Access for each request. The JWT identifies the human user

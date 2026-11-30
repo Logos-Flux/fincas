@@ -24,7 +24,7 @@ ENV PATH="/opt/venv/bin:$PATH"
 
 COPY requirements/ /build/requirements/
 RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir -r /build/requirements/prod.txt
+    pip install --no-cache-dir -r /build/requirements/prod.txt -r /build/requirements/mcp.txt
 
 # -----------------------------------------------------------------------------
 # Stage 2: Runtime Image (Minimal, Non-root, WeasyPrint-ready)

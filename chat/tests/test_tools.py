@@ -25,7 +25,7 @@ class TestToolSchemas:
             assert "properties" in s["input_schema"], s["name"]
 
     def test_no_title_fields_leak_into_properties(self) -> None:
-        """FastMCP adds title fields that Anthropic doesn't need.
+        """The MCP SDK adds title fields that Anthropic doesn't need.
 
         The cleaner should strip them to keep schemas compact.
         """

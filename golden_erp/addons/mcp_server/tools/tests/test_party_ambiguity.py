@@ -21,11 +21,11 @@ from django.test import SimpleTestCase, TransactionTestCase, override_settings
 from config.asgi import application
 from core.models import Company
 from customers.models import Customer, CustomerAddress
-from erp_assist import mcp_adapter
-from erp_assist.core import ERPAmbiguousError, ERPClient, ERPConfig, ERPNotFoundError
-from erp_assist.core import customers as customers_core
-from erp_assist.core import orders as orders_core
-from erp_assist.core import parties as parties_core
+from golden_erp.addons.mcp_server.tools import mcp_adapter
+from golden_erp.addons.mcp_server.tools.core import ERPAmbiguousError, ERPClient, ERPConfig, ERPNotFoundError
+from golden_erp.addons.mcp_server.tools.core import customers as customers_core
+from golden_erp.addons.mcp_server.tools.core import orders as orders_core
+from golden_erp.addons.mcp_server.tools.core import parties as parties_core
 from orders.models import Quote
 from parties.models import Party, PartyEmail
 
@@ -46,7 +46,7 @@ def asgi_client() -> ERPClient:
         headers={"Authorization": f"Api-Key {API_KEY}", "Content-Type": "application/json",
                  "Accept": "application/json"},
     )
-    from erp_assist.core._cache import TTLCache
+    from golden_erp.addons.mcp_server.tools.core._cache import TTLCache
 
     client.lookup_cache = TTLCache()
     return client
@@ -150,7 +150,7 @@ class AssistAmbiguityTests(TransactionTestCase):
         self.assertEqual(Party.objects.count(), 2)
 
     def test_create_party_requires_tenant_when_several_exist(self):
-        from erp_assist.core import ERPValidationError
+        from golden_erp.addons.mcp_server.tools.core import ERPValidationError
 
         with self.assertRaises(ERPValidationError):
             run(parties_core.create_party(self.client, kind="organisation", display_name="Acme"))

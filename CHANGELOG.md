@@ -7,6 +7,89 @@ All notable changes to Fincas are listed here. The format follows
 [docs/releases/](docs/releases/): what to do before upgrading, behavior
 changes, known limitations and the migration list.
 
+## 0.4.8
+
+One MCP door for every assistant: the ERP can serve the assistant tools over
+the Model Context Protocol at `/mcp/`, each caller signed in with its own key,
+and the staff chat can use that door too. Both are off by default. One
+migration (`orders.0010`, a new permission). v0.4.7 plus these changes;
+Django stays on 6.0, and **`mcp` moves from 1 to 2 and becomes an extra**
+(see Changed). Full notes: [docs/releases/v0.4.8.md](docs/releases/v0.4.8.md).
+
+### Added
+
+- **The MCP server add-on (off by default).** List
+  `golden_erp.addons.mcp_server.plugin.McpServerPlugin` in `GOLDEN_PLUGINS` and
+  the ERP serves the assistant tools over the Model Context Protocol at
+  `/mcp/`. A caller signs in with its own ERP key or a bearer minted from one;
+  every tool call reaches the API with that credential, and `tools/list` shows
+  a service account only the tools its roles can use. The add-on holds no key
+  of its own. Setting: `MCP_SERVER_API_BASE_URL`. See
+  [docs/mcp-single-door.md](docs/mcp-single-door.md).
+- **The staff chat can get its tools from the MCP server.** With
+  `CHAT_TOOLS_VIA_MCP=1` the chat lists and calls tools over MCP, signed in
+  with the key of its own service account (`CHAT_MCP_API_KEY`), instead of
+  calling the tool library in-process with `GOLDEN_ERP_API_KEY`. What the
+  chat can do is then that account's role:
+  `golden_erp.addons.mcp_server.roles.staff_chat_role()` returns one holding
+  every permission a tool needs. Off by default; the in-process path stays
+  for one release.
+- **The chat records who asked for a change.** Every chat tool call that is
+  not a read writes a `core.AuditLog` row (`chat_tool_call`) with the
+  signed-in person, the session, the tool and its arguments.
+- **`fincas[mcp]` extra.** The `mcp` library is no longer installed with the
+  core package. Only the MCP server add-on and the staff chat's in-process
+  tools need it. The container image still installs it.
+- **Plugins can serve an ASGI application.** `BasePlugin.get_asgi_mounts()`
+  returns `{"/prefix/": app}`; `config/asgi.py` puts a dispatcher in front of
+  Django only when some plugin returns one. See docs/plugins.md, "ASGI
+  mounts".
+- **The tool library can serve callers with different credentials.**
+  `core.use_client` makes one client current for a tool call, and
+  `ClientPool` keeps one client (and one lookup cache) per caller credential.
+  `ERPConfig.authorization` forwards a caller's whole `Authorization` value.
+  The stdio server is unchanged.
+- **Every assistant tool says which permissions it needs.**
+  `permissions.TOOL_PERMISSIONS` lists, for each tool, the model permissions a
+  service account must hold to use it, and `tools_visible_to(permissions)`
+  returns the tools a caller can use. Five tools are marked `NO_CONTRACT`:
+  their endpoint is not in this release. A test derives the table from the
+  tools' source and the API's permission check, then sends every request to
+  the API to confirm it.
+
+### Changed
+
+- **The assistant tool library moved into the MCP server add-on, and `mcp` is
+  an extra.** `erp_assist` is now `golden_erp.addons.mcp_server.tools`. The old
+  name still imports the same modules and warns; it is removed in v0.6.0.
+  `python -m erp_assist.mcp_adapter` becomes
+  `python -m golden_erp.addons.mcp_server.tools.mcp_adapter`. **When
+  upgrading:** install `fincas[mcp]` if you enable the MCP server add-on, or
+  if the staff chat still calls its tools in-process (`CHAT_TOOLS_VIA_MCP`
+  off). Without it the project runs, the chat answers without ERP tools, and
+  the system check `chat.W001` says so.
+- **mcp 2** (`mcp>=2.3,<3` in the `mcp` extra; was `mcp>=1.0,<2` in the core
+  dependencies). The SDK removed `mcp.server.fastmcp` in 2.0; the adapter
+  builds its server from `mcp.server.mcpserver`. The tools register as
+  before. Code of your own that imports `mcp.server.fastmcp` has to change.
+- **A service account can write the catalog, move an engagement's stage and
+  send an order confirmation, when its role says so.** Product create and
+  update and delete were staff-only; they now also accept a service account
+  whose role holds `products.add_product` / `change_product` /
+  `delete_product`, inside its pinned company (the storefront identity still
+  cannot). A service account whose role holds `products.view_product` now
+  reads its company's whole catalog, hidden products and costs included;
+  before, it read the public catalog only. The engagement `move` action needs
+  `crm.change_engagement`. An order's `send-confirmation` needs the new
+  permission `orders.send_order_confirmation` (migration `orders.0010`);
+  `change_order` does not grant it, and a service account is refused for an
+  incomplete, canceled, declined or disputed order. No existing role gains a
+  write until one of these is added to it in `GOLDEN_ROLES`.
+- **`confirmation_sent_at` on an order is read-only in the API**, and two
+  simultaneous `send-confirmation` requests send one email. An order's
+  `customer` and a product's `related_products` must belong to the caller's
+  company.
+
 ## 0.4.7
 
 A fix for payments reported twice at the same moment. No migration, no new

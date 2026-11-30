@@ -816,3 +816,12 @@ ERP_BRAND = {
 CHAT_MAX_TOKENS = int(os.environ.get("CHAT_MAX_TOKENS", "4096"))
 # Conversation history window
 CHAT_HISTORY_WINDOW = int(os.environ.get("CHAT_HISTORY_WINDOW", "50"))
+# Where the staff chat gets its tools (docs/mcp-single-door.md, step 4).
+# Off: the tool library is called in this process with GOLDEN_ERP_API_KEY.
+# On: the chat is a client of an MCP server and signs in with the key of its
+# own service account (CHAT_MCP_API_KEY); that account's role is what the chat
+# can do. The MCP server add-on must be enabled, or CHAT_MCP_URL must point
+# at a server that is.
+CHAT_TOOLS_VIA_MCP = os.environ.get("CHAT_TOOLS_VIA_MCP", "").lower() in ("1", "true", "yes", "on")
+CHAT_MCP_URL = os.environ.get("CHAT_MCP_URL", "")
+CHAT_MCP_API_KEY = os.environ.get("CHAT_MCP_API_KEY", "")

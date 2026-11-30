@@ -496,7 +496,7 @@ class SerializerFieldTests(TestCase):
         self.assertTrue(ConsentRecordSerializer().fields["recorded_by"].read_only)
 
     def test_customer_writable_gains_no_party_link(self):
-        from erp_assist.core._writable_fields import CUSTOMER_WRITABLE
+        from golden_erp.addons.mcp_server.tools.core._writable_fields import CUSTOMER_WRITABLE
 
         self.assertNotIn("party", CUSTOMER_WRITABLE)
         self.assertNotIn("account_holder", CUSTOMER_WRITABLE)

@@ -28,9 +28,9 @@ from core.tests.helpers import make_staff_user
 from crm import engagements as engagement_service
 from crm import tasks as task_service
 from crm.models import Engagement, EngagementContact, EngagementStageChange, Pipeline, Task, TaskEvent
-from erp_assist import mcp_adapter
-from erp_assist.core import ERPAmbiguousError, ERPNotFoundError, ERPValidationError
-from erp_assist.core import crm as crm_core
+from golden_erp.addons.mcp_server.tools import mcp_adapter
+from golden_erp.addons.mcp_server.tools.core import ERPAmbiguousError, ERPNotFoundError, ERPValidationError
+from golden_erp.addons.mcp_server.tools.core import crm as crm_core
 from parties.consent import address_hash, normalize_address
 from parties.models import ConsentRecord, Party, PartyEmail, PartyPhone, Suppression
 

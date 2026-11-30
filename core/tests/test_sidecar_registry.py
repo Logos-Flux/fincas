@@ -21,7 +21,7 @@ from core import provenance, sidecar
 ROOT = Path(settings.BASE_DIR)
 # Apps whose code writes the CRM sidecars.
 SCANNED = ("parties", "crm", "communications", "core", "customers", "unify", "crm_import",
-           "reporting", "erp_assist", "webhooks")
+           "reporting", "golden_erp/addons/mcp_server/tools", "webhooks")
 
 # ``UserIdentity.metadata`` and the login session: not CRM sidecars.
 SKIPPED = ("core/identity",)

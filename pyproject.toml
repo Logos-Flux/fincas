@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fincas"
-version = "0.4.7"
+version = "0.4.8"
 description = "Open-source Django ERP with a headless Qwik storefront that runs on it: orders, invoicing, accounting, inventory and CRM"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -47,7 +47,6 @@ dependencies = [
     "PyJWT>=2.15,<3",
     "cryptography>=50.0,<51",
     "httpx>=0.28,<1",
-    "mcp>=1.0,<2",
     "boto3>=1.43,<2",
     "pypdf>=6.19,<7",
     "urllib3>=2.8,<3",
@@ -64,7 +63,9 @@ Changelog = "https://github.com/Logos-Flux/fincas/blob/main/CHANGELOG.md"
 Issues = "https://github.com/Logos-Flux/fincas/issues"
 
 # [project].dependencies mirrors requirements/base.txt, so the wheel alone is a
-# complete runtime install. The server stack (requirements/prod.txt) is an extra.
+# complete runtime install. The server stack (requirements/prod.txt) is an extra,
+# and so is the MCP library (requirements/mcp.txt): only the MCP server add-on
+# and the staff chat's in-process tools need it.
 
 [project.optional-dependencies]
 prod = [
@@ -72,12 +73,16 @@ prod = [
     "gunicorn>=25.1,<26",
     "sentry-sdk[django]>=2.0,<3",
 ]
+mcp = [
+    "mcp>=2.3,<3",
+]
 
 # Package layout: docs/packaging.md. The wheel ships golden_erp (settings, urls,
 # project-level templates/static, and golden_erp.addons: the CRM adapters a
 # downstream lists in GOLDEN_PLUGINS) and the Django app packages as top-level
 # packages. Top-level `addons` is only the deprecated import shim for the old
-# spelling (#120), removed in v0.6.0. config/ is golden's own project shell and is never shipped: a
+# spelling (#120), removed in v0.6.0; top-level `erp_assist` is the same kind of
+# shim for the tool library, now golden_erp.addons.mcp_server.tools. config/ is golden's own project shell and is never shipped: a
 # downstream project has its own config package.
 [tool.setuptools.packages.find]
 where = ["."]

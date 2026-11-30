@@ -1,12 +1,12 @@
-"""Translate erp_assist MCP tool metadata into Anthropic tool schemas.
+"""Translate the tool library's MCP tool metadata into Anthropic tool schemas.
 
-The erp_assist.mcp_adapter module registers every tool via
-FastMCP's @mcp.tool decorator. FastMCP builds a JSON Schema for each
+``golden_erp.addons.mcp_server.tools.mcp_adapter`` registers every tool via
+MCPServer's @mcp.tool decorator. The MCP SDK builds a JSON Schema for each
 tool's parameters from the function signature; we just need to repack
 that into Anthropic's `{name, description, input_schema}` shape.
 
 This module is evaluated once per process (the chat view caches the
-result). Adding a tool in erp_assist automatically picks it up
+result). Adding a tool to the library automatically picks it up
 here — no duplication, no sync required.
 """
 
@@ -15,13 +15,11 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Any
 
-from erp_assist import mcp_adapter
 
+def normalise_input_schema(schema: dict[str, Any]) -> dict[str, Any]:
+    """Clean up the MCP SDK-generated JSON Schema for Anthropic.
 
-def _normalise_input_schema(schema: dict[str, Any]) -> dict[str, Any]:
-    """Clean up the FastMCP-generated JSON Schema for Anthropic.
-
-    FastMCP adds `title` fields and an `...Arguments` wrapper title
+    The MCP SDK adds `title` fields and an `...Arguments` wrapper title
     that Anthropic doesn't need. We strip them so the schema the model
     sees is the minimum useful subset.
     """
@@ -46,12 +44,15 @@ def _normalise_input_schema(schema: dict[str, Any]) -> dict[str, Any]:
 
 @lru_cache(maxsize=1)
 def anthropic_tool_schemas() -> list[dict[str, Any]]:
-    """Return the full list of erp_assist tools as Anthropic schemas.
+    """Return the full list of the library's tools as Anthropic schemas.
 
     Cached for the life of the process. If the tool surface changes
     (only possible at import time, since @mcp.tool is a module-level
     decorator), restart the Django process to pick up new tools.
     """
+    # Imported here: with CHAT_TOOLS_VIA_MCP on, the chat never loads the library.
+    from golden_erp.addons.mcp_server.tools import mcp_adapter
+
     tool_manager = mcp_adapter.mcp._tool_manager
     schemas: list[dict[str, Any]] = []
     for tool in tool_manager.list_tools():
@@ -59,7 +60,7 @@ def anthropic_tool_schemas() -> list[dict[str, Any]]:
             {
                 "name": tool.name,
                 "description": tool.description or "",
-                "input_schema": _normalise_input_schema(tool.parameters or {}),
+                "input_schema": normalise_input_schema(tool.parameters or {}),
             }
         )
     return schemas

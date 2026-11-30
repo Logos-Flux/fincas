@@ -28,15 +28,15 @@ from django.test import TransactionTestCase, override_settings
 from config.asgi import application
 from core.models import Company
 from customers.models import Customer
-from erp_assist import mcp_adapter
-from erp_assist.core import (
+from golden_erp.addons.mcp_server.tools import mcp_adapter
+from golden_erp.addons.mcp_server.tools.core import (
     ERPClient,
     ERPConfig,
     ERPValidationError,
 )
-from erp_assist.core import customers as customers_core
-from erp_assist.core import orders as orders_core
-from erp_assist.core import purchasing as purchasing_core
+from golden_erp.addons.mcp_server.tools.core import customers as customers_core
+from golden_erp.addons.mcp_server.tools.core import orders as orders_core
+from golden_erp.addons.mcp_server.tools.core import purchasing as purchasing_core
 from orders.models import Order, OrderLineItem, Quote, SubOrder
 from purchasing.models import PurchaseOrder, Supplier
 

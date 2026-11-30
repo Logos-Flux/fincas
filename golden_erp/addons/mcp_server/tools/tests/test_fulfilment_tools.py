@@ -7,13 +7,13 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from erp_assist import mcp_adapter
-from erp_assist.core import ERPValidationError
-from erp_assist.core import fulfillment as fulfillment_core
-from erp_assist.core import orders as orders_core
-from erp_assist.core import purchasing as purchasing_core
-from erp_assist.tests.test_create_documents import _AssistCase, run
 from fulfillment.models import PickTicket
+from golden_erp.addons.mcp_server.tools import mcp_adapter
+from golden_erp.addons.mcp_server.tools.core import ERPValidationError
+from golden_erp.addons.mcp_server.tools.core import fulfillment as fulfillment_core
+from golden_erp.addons.mcp_server.tools.core import orders as orders_core
+from golden_erp.addons.mcp_server.tools.core import purchasing as purchasing_core
+from golden_erp.addons.mcp_server.tools.tests.test_create_documents import _AssistCase, run
 from inventory.models import Warehouse, WarehouseStock
 from orders.models import Order, OrderLineItem, ShipmentGroup
 from products.models import Product, ProductVariant, SupplierProduct

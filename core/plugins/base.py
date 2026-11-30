@@ -252,6 +252,24 @@ class BasePlugin:
         """
         return []
 
+    def get_asgi_mounts(self) -> Dict[str, Any]:
+        """Return ASGI applications this plugin serves, keyed by path prefix.
+
+        For a plugin that must speak something Django views cannot: a
+        streaming protocol with its own startup and shutdown. ``{"/mcp/":
+        app}`` sends every request whose path starts with ``/mcp/`` (and
+        ``/mcp`` itself) to ``app``, which receives the request untouched:
+        no Django middleware, session, CSRF or throttle runs, so the
+        application must authenticate every request itself. The application
+        also receives the server's lifespan events.
+
+        A prefix starts and ends with ``/``, cannot be ``/``, and cannot
+        overlap a core area or another plugin's mount (startup fails). A
+        project with no mounts serves Django's own ASGI application,
+        unwrapped. See docs/plugins.md, "ASGI mounts".
+        """
+        return {}
+
     def get_urls(self) -> List[Any]:
         """Return Django URL patterns contributed by this plugin.
 

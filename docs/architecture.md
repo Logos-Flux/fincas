@@ -94,9 +94,12 @@ Every app is a top-level Python package in the wheel, listed in
 | `chat` | the back-office AI assistant drawer | `ChatSession`, `ChatMessage` |
 | `llmhub` | routing of every LLM call by *purpose*: direct provider keys or an OpenAI-compatible gateway, managed on `/erp/llm/` | `LLMSettings`, `LLMModel` |
 
-The wheel also ships `erp_assist` (an MCP adapter that exposes ERP operations
-as tools over the REST API; not an installed Django app) and `addons` (the
-bundled plugins: CRM adapters, see [crm/adapters.md](crm/adapters.md)).
+The wheel also ships `golden_erp.addons` (the bundled plugins: CRM adapters,
+see [crm/adapters.md](crm/adapters.md), and the MCP server add-on with the
+assistant tool library, `golden_erp.addons.mcp_server.tools`, which exposes ERP
+operations as tools over the REST API; see
+[mcp-single-door.md](mcp-single-door.md)). `erp_assist` is the tool library's
+old name and imports the same modules until v0.6.0.
 
 ### Cross-cutting rules
 

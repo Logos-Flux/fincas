@@ -150,7 +150,8 @@ class ServiceActionContractTests(TestCase):
         response = api.post(f"{self.url}recalculate/", {}, format="json")
         self.assertEqual(response.status_code, 403, response.content)
 
-    def test_an_unlisted_action_is_refused_whatever_the_role_holds(self):
+    def test_sending_mail_needs_a_permission_of_its_own(self):
+        # order-desk may change the order; that is not permission to send.
         api = self._api("desk", "order-desk")
         response = api.post(f"{self.url}send-confirmation/", {}, format="json")
         self.assertEqual(response.status_code, 403, response.content)

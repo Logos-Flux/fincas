@@ -5,9 +5,11 @@
 #   PREVIOUS_TAG=v0.4.0-rc.1 DATABASE_URL=postgres://... scripts/upgrade/check_upgrade_path.sh
 #
 # DATABASE_URL must name an EMPTY database (the script never creates or drops
-# one). PYTHON defaults to `python`; both trees share its environment, so the
-# previous tag's requirements must be installable alongside HEAD's (true while
-# requirements/ is unchanged between them; CI checks that below).
+# one). PYTHON defaults to `python` and runs HEAD. The previous tag runs on the
+# same interpreter while requirements/ is unchanged between the two; when it
+# differs, the script builds the tag its own venv from its requirements/base.txt
+# (a real upgrade runs old code on old dependencies: HEAD's mcp 2 cannot import
+# a tag that still says `from mcp.server.fastmcp import FastMCP`).
 #
 # Steps: check out PREVIOUS_TAG in a temporary git worktree; there, migrate the
 # empty database, run seed_demo_data, and seed the rows the later data
@@ -33,8 +35,12 @@ git -C "$HEAD_DIR" rev-parse -q --verify "refs/tags/$PREVIOUS_TAG" >/dev/null \
   || git -C "$HEAD_DIR" fetch --quiet --depth=1 origin "refs/tags/$PREVIOUS_TAG:refs/tags/$PREVIOUS_TAG"
 git -C "$HEAD_DIR" worktree add --quiet --detach "$OLD_DIR" "$PREVIOUS_TAG"
 
+OLD_PYTHON=$PYTHON
 if ! git -C "$HEAD_DIR" diff --quiet "$PREVIOUS_TAG" HEAD -- requirements/; then
-  echo "note: requirements/ differs between $PREVIOUS_TAG and HEAD; the previous tree runs on HEAD's environment"
+  echo "note: requirements/ differs between $PREVIOUS_TAG and HEAD; building the previous tree its own environment"
+  "$PYTHON" -m venv "$TMP_DIR/venv"
+  "$TMP_DIR/venv/bin/pip" install --quiet --disable-pip-version-check -r "$OLD_DIR/requirements/base.txt"
+  OLD_PYTHON=$TMP_DIR/venv/bin/python
 fi
 
 # Refuse anything but an empty database: the seed resets the admin password
@@ -48,9 +54,9 @@ if connection.introspection.table_names():
 echo "== $PREVIOUS_TAG: migrate an empty database and seed it"
 (
   cd "$OLD_DIR"
-  "$PYTHON" manage.py migrate --noinput $SETTINGS | tail -1
-  "$PYTHON" manage.py seed_demo_data --admin-password "$(openssl rand -hex 16)" $SETTINGS >/dev/null
-  "$PYTHON" manage.py shell $SETTINGS < "$HEAD_DIR/scripts/upgrade/seed_previous_release.py"
+  "$OLD_PYTHON" manage.py migrate --noinput $SETTINGS | tail -1
+  "$OLD_PYTHON" manage.py seed_demo_data --admin-password "$(openssl rand -hex 16)" $SETTINGS >/dev/null
+  "$OLD_PYTHON" manage.py shell $SETTINGS < "$HEAD_DIR/scripts/upgrade/seed_previous_release.py"
 )
 
 # Did the previous tag already apply the email backfill (v0.4.0-rc.1 on)? Then

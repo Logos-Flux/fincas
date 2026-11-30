@@ -284,7 +284,6 @@ ORDER_WRITABLE = frozenset({
     "channel",
     "commission_rate",
     "company",
-    "confirmation_sent_at",
     "contact",
     "coupon_discount",
     "currency",

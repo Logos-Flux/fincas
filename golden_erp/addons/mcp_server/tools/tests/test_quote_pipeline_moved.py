@@ -9,10 +9,10 @@ from unittest import mock
 
 from django.test import SimpleTestCase
 
-from erp_assist import mcp_adapter
-from erp_assist.core import ERPClient, ERPConfig, ERPValidationError
-from erp_assist.core import orders as orders_core
-from erp_assist.core._writable_fields import QUOTE_WRITABLE
+from golden_erp.addons.mcp_server.tools import mcp_adapter
+from golden_erp.addons.mcp_server.tools.core import ERPClient, ERPConfig, ERPValidationError
+from golden_erp.addons.mcp_server.tools.core import orders as orders_core
+from golden_erp.addons.mcp_server.tools.core._writable_fields import QUOTE_WRITABLE
 from orders.models import Quote
 
 PIPELINE_PARAMS = {"sales_stage", "estimated_close_date", "win_probability"}

@@ -32,9 +32,8 @@ from .llm import build_adapter
 from .llm.anthropic import AnthropicAdapter  # noqa: F401
 from .llm.base import ModelResolved, StreamError, TextDelta, ToolUse, TurnEnd
 from .llm.registry import default_model_key, get_model, is_known
-from .llm.tool_schema import anthropic_tool_schemas
 from .models import ChatMessage, ChatSession
-from .tools import UnknownTool, execute_tool_call
+from .tools import UnknownTool, execute_tool_call, is_read, tool_schemas
 
 # ---- Read endpoints (Phase 1 stubs promoted — still minimal) -------------
 
@@ -287,7 +286,7 @@ class ChatStreamView(LoginRequiredMixin, View):
         # tools_mode="none" is the last rung of the per-provider fallback
         # ladder (after use_streaming=False) for models whose tool-call
         # output can't be parsed at all.
-        tools = [] if model_config.tools_mode == "none" else anthropic_tool_schemas()
+        tools = [] if model_config.tools_mode == "none" else await tool_schemas()
         system_prompt = _build_system_prompt(context)
 
         # Rebuild the message list from DB history every turn so we
@@ -398,6 +397,15 @@ class ChatStreamView(LoginRequiredMixin, View):
                     result = await execute_tool_call(call["name"], call["input"])
                 except UnknownTool as exc:
                     result = {"error": "UnknownTool", "message": str(exc)}
+                except Exception:
+                    # The call may have reached the API before it failed.
+                    if not is_read(call["name"]):
+                        await _audit_tool_call(session, call, {"error": "Crashed"})
+                    raise
+                # Before the result is sent: a browser that leaves at the
+                # next line must not leave a change with nobody's name on it.
+                if not is_read(call["name"]):
+                    await _audit_tool_call(session, call, result)
 
                 yield {
                     "type": "tool_result",
@@ -596,6 +604,33 @@ async def _persist_tool_result(
             }
         ],
     )
+
+
+async def _audit_tool_call(session: ChatSession, call: dict[str, Any], result: Any) -> None:
+    """Record who asked for a tool call that can change something.
+
+    The call itself reaches the API as the chat's own identity, which is not
+    a person. This row is where the signed-in person is kept.
+    """
+    from asgiref.sync import sync_to_async
+
+    from core.models import AuditLog, UserProfile
+
+    def write() -> None:
+        AuditLog.objects.create(
+            user=UserProfile.objects.filter(user_id=session.user_id).first(),
+            action="chat_tool_call",
+            model_name="chat.ChatSession",
+            object_id=session.pk,
+            changes={
+                "tool": call["name"],
+                "arguments": call["input"],
+                "failed": isinstance(result, dict) and "error" in result,
+                "username": session.user.get_username(),
+            },
+        )
+
+    await sync_to_async(write)()
 
 
 def _summarise_tool_result(result: Any) -> str:

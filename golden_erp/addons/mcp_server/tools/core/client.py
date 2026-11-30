@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 import sys
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, AsyncIterator
 from urllib.parse import urlsplit
 
@@ -95,8 +95,13 @@ class ERPAmbiguousError(ERPError):
 @dataclass(frozen=True)
 class ERPConfig:
     base_url: str
-    api_key: str
+    # Credentials are kept out of the generated repr, so a logged config never carries one.
+    api_key: str = field(repr=False)
     timeout: float = DEFAULT_TIMEOUT
+    #: A complete ``Authorization`` header value to send instead of
+    #: ``Api-Key <api_key>``. Set when a server forwards its caller's own
+    #: credential (an ``Api-Key gk_…`` or a ``Bearer …``); see ``callers.py``.
+    authorization: str | None = field(default=None, repr=False)
 
     @classmethod
     def from_env(cls) -> "ERPConfig":
@@ -118,11 +123,14 @@ class ERPClient:
             products = await client.list("/api/v1/products/products/")
     """
 
-    def __init__(self, config: ERPConfig) -> None:
+    def __init__(self, config: ERPConfig, *, transport: httpx.AsyncBaseTransport | None = None) -> None:
         self._config = config
         self._http = httpx.AsyncClient(
             base_url=config.base_url,
             timeout=config.timeout,
+            # None is httpx's own network transport. A server that holds the
+            # API in the same process (and tests) passes an ASGI transport.
+            transport=transport,
             # Follow 3xx redirects automatically. Without this, when Django
             # has SECURE_SSL_REDIRECT=True and the base_url is plain http
             # (e.g. an in-process loopback to localhost:8000), the API call
@@ -131,7 +139,7 @@ class ERPClient:
             # to https://<host>/... transparently.
             follow_redirects=True,
             headers={
-                "Authorization": f"Api-Key {config.api_key}",
+                "Authorization": config.authorization or f"Api-Key {config.api_key}",
                 "Content-Type": "application/json",
                 "Accept": "application/json",
             },

@@ -132,6 +132,10 @@ def _resolve_plugin_class(entry: Any) -> Type[BasePlugin]:
     )
 
 
+#: Path areas core owns. A plugin's ASGI mount may not overlap one.
+RESERVED_ASGI_PREFIXES = ("/api/", "/erp/", "/admin/", "/static/", "/media/")
+
+
 class PluginRegistry:
     """Central registry for managing loaded Fincas plugins and dispatching hooks."""
 
@@ -414,6 +418,47 @@ class PluginRegistry:
                 scopes[scope.name] = scope
                 owners[scope.name] = plugin.name
         return scopes
+
+    def get_asgi_mounts(self) -> List[Any]:
+        """Collect plugin ASGI mounts as ``[(prefix, app), ...]``.
+
+        Fail-closed like URLs and token scopes: a malformed prefix, one that
+        overlaps a core area, or two mounts where one prefix contains the
+        other raise ``ImproperlyConfigured`` naming the owners. A mount takes
+        requests before Django sees them, so an overlap would silently remove
+        core pages or another plugin's.
+        """
+        mounts: List[Any] = []
+        owners: Dict[str, str] = {}
+        for plugin in self._plugins.values():
+            for prefix, app in (plugin.get_asgi_mounts() or {}).items():
+                where = f"Plugin {plugin.name!r} ASGI mount {prefix!r}"
+                if (
+                    not isinstance(prefix, str)
+                    or len(prefix) < 3
+                    or not prefix.startswith("/")
+                    or not prefix.endswith("/")
+                    or "//" in prefix
+                ):
+                    raise ImproperlyConfigured(
+                        f"{where}: a prefix looks like '/name/' (leading and "
+                        "trailing slash, never '/')."
+                    )
+                if not callable(app):
+                    raise ImproperlyConfigured(f"{where}: {app!r} is not an ASGI application.")
+                for reserved in RESERVED_ASGI_PREFIXES:
+                    if prefix.startswith(reserved) or reserved.startswith(prefix):
+                        raise ImproperlyConfigured(
+                            f"{where} overlaps the core area {reserved!r}."
+                        )
+                for other, owner in owners.items():
+                    if prefix.startswith(other) or other.startswith(prefix):
+                        raise ImproperlyConfigured(
+                            f"{where} overlaps {other!r}, mounted by {owner}."
+                        )
+                owners[prefix] = plugin.name
+                mounts.append((prefix, app))
+        return mounts
 
     def get_urls(self, reserved: Optional[List[Any]] = None) -> List[Any]:
         """Collect plugin URL patterns, staff-gated unless a plugin opts out.

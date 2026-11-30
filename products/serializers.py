@@ -464,12 +464,26 @@ class ProductDetailSerializer(StorefrontFieldsMixin, serializers.ModelSerializer
         except DjangoValidationError as exc:
             raise serializers.ValidationError(exc.messages) from exc
 
+    def validate_related_products(self, value):
+        # The link is symmetrical: naming another tenant's product would
+        # write to that product too. Unknown and foreign ids read the same.
+        from core.views import request_company
+
+        request = self.context.get("request")
+        company = request_company(request) if request is not None else None
+        if company is not None and any(p.company_id != company.pk for p in value):
+            raise serializers.ValidationError("A related product was not found.")
+        return value
+
     def to_representation(self, instance):
         data = super().to_representation(instance)
         # Public readers (anonymous, shoppers, the storefront identity) get
         # sellable variants only, without wholesale/MAP costs. Staff and the
         # API-key sync keep the full variant rows.
-        if not is_staff_reader(self.context.get("request")):
+        full = self.context.get("full_catalog_reader")
+        if full is None:
+            full = is_staff_reader(self.context.get("request"))
+        if not full:
             data["variants"] = PublicVariantSerializer(self._sellable(instance), many=True).data
         return data
 

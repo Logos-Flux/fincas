@@ -21,9 +21,9 @@ from crm import engagements as engagement_service
 from crm import tasks as task_service
 from crm.models import Pipeline
 from crm.tests.helpers import organisation
-from erp_assist import mcp_adapter
-from erp_assist.core import ERPValidationError
-from erp_assist.core import crm as crm_core
+from golden_erp.addons.mcp_server.tools import mcp_adapter
+from golden_erp.addons.mcp_server.tools.core import ERPValidationError
+from golden_erp.addons.mcp_server.tools.core import crm as crm_core
 
 from .test_party_ambiguity import API_KEY, asgi_client
 
@@ -128,7 +128,7 @@ class McpReportToolTests(SimpleTestCase):
         for name in TOOLS:
             self.assertIn(name, tools)
         for name in TOOLS[1:]:
-            schema = tools[name].inputSchema
+            schema = tools[name].input_schema
             self.assertIn("company", schema.get("required", []), name)
             self.assertIn("Required", tools[name].description)
 

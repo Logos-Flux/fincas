@@ -73,7 +73,7 @@ def machine_templates():
 # assistant's tool output, and the importer (canonical files, mapping
 # reports, applied rows). The importer's staff review screens may use labels
 # (hand-off section 8), so its ERP view modules are left out.
-MACHINE_APPS = ("webhooks", "erp_assist", "crm_import")
+MACHINE_APPS = ("webhooks", "crm_import")
 #: Add-on modules are machine-facing (docs/crm/phase6-adapters.md 2.2 rule 7):
 #: export adapters write canonical files, live adapters write provider
 #: requests, rows and outbox payloads. Only an add-on's staff UI modules
@@ -105,7 +105,7 @@ def is_machine_python(rel: str) -> bool:
 
 
 def machine_python():
-    """Serializers, APIs, signals, webhooks, erp_assist, crm_import, email services, commands."""
+    """Serializers, APIs, signals, webhooks, add-ons (the assistant tools among them), crm_import, email services, commands."""
     for path in _walk("*.py"):
         if is_machine_python(path.relative_to(ROOT).as_posix()):
             yield path

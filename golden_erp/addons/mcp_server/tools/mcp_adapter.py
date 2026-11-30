@@ -1,10 +1,10 @@
 """MCP stdio adapter: exposes core.* operations as MCP tools.
 
 Each tool is a thin wrapper that reuses a shared ERPClient, calls the core
-function, and returns plain dicts/lists that FastMCP serialises to structured
+function, and returns plain dicts/lists that MCPServer serialises to structured
 content. No business logic lives here.
 
-Run with: python -m erp_assist.mcp_adapter
+Run with: python -m golden_erp.addons.mcp_server.tools.mcp_adapter
 """
 
 from __future__ import annotations
@@ -13,9 +13,17 @@ import asyncio
 import atexit
 from typing import Any
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 
-from .core import ERPAmbiguousError, ERPClient, ERPError
+from .core import (
+    ERPAmbiguousError,
+    ERPAuthError,
+    ERPClient,
+    ERPError,
+    callers_only,
+    current_client,
+    record_result,
+)
 from .core import crm as crm_core
 from .core import customers as customers_core
 from .core import fulfillment as fulfillment_core
@@ -26,7 +34,8 @@ from .core import pricing as pricing_core
 from .core import products as products_core
 from .core import purchasing as purchasing_core
 
-mcp = FastMCP("golden-erp-assist")
+# mcp 2.x renamed FastMCP to MCPServer; the decorator API is unchanged.
+mcp = MCPServer("golden-erp-assist")
 
 
 # Shared ERPClient reused across tool calls to avoid a fresh TLS handshake per
@@ -38,7 +47,20 @@ _shared_client_lock = asyncio.Lock()
 
 
 async def _get_client() -> ERPClient:
+    """The client for this tool call.
+
+    A server with many callers makes each caller's client current around the
+    call (``core.callers.use_client``); that one wins. Otherwise it is the
+    process-wide client built from the environment, as for stdio.
+    """
     global _shared_client
+    scoped = current_client()
+    if scoped is not None:
+        return scoped
+    if callers_only():
+        # Inside a server that acts for many callers, a call that reached here
+        # without its caller's client must not borrow the server's own key.
+        raise ERPAuthError("This tool call carries no caller credential.")
     if _shared_client is not None:
         return _shared_client
     async with _shared_client_lock:
@@ -149,6 +171,13 @@ async def _run(fn, **kwargs) -> Any:
       envelope `{error, match_quality, item: null, candidates, message}` so
       the assistant can quote the candidates and ask the user which one.
     """
+    result = await _run_unrecorded(fn, **kwargs)
+    # For a server that sends the value itself next to its text form.
+    record_result(result)
+    return result
+
+
+async def _run_unrecorded(fn, **kwargs) -> Any:
     try:
         client = await _get_client()
         result = await fn(client, **kwargs)
@@ -2909,7 +2938,7 @@ async def update_pick_ticket(pick_ticket_id: str, fields: dict[str, Any]) -> Any
 
 
 def main() -> None:
-    """Entry point: `python -m erp_assist.mcp_adapter` (or a console script a deployment defines)."""
+    """Entry point: `python -m golden_erp.addons.mcp_server.tools.mcp_adapter` (or a console script a deployment defines)."""
     mcp.run()
 
 

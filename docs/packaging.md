@@ -9,8 +9,9 @@ are called Fincas. Proof that the wheel works on its own: `make package-check`
 ## Installing from PyPI
 
 ```bash
-pip install "fincas==0.4.7"            # runtime
-pip install "fincas[prod]==0.4.7"      # plus uvicorn, gunicorn, sentry-sdk
+pip install "fincas==0.4.8"            # runtime
+pip install "fincas[prod]==0.4.8"      # plus uvicorn, gunicorn, sentry-sdk
+pip install "fincas[prod,mcp]==0.4.8"   # plus the MCP library
 ```
 
 **Pin an exact version.** Fincas ships migrations with every release, and an
@@ -39,7 +40,7 @@ pip install "fincas @ git+https://github.com/Logos-Flux/fincas.git@main"
 | Top-level package | What it is |
 |---|---|
 | `golden_erp` | `settings/base.py` (base settings), `settings/prod.py` (base + production hardening), `urls.py` (URL patterns), `paths.py`, and the project-level `templates/` and `static/` |
-| `core`, `products`, `orders`, `accounting`, … (22 apps, incl. `erp_assist`) | The Django apps, with their `templates/`, `static/`, `fixtures/`, `data/` and migrations |
+| `core`, `products`, `orders`, `accounting`, … (21 apps) | The Django apps, with their `templates/`, `static/`, `fixtures/`, `data/` and migrations |
 | `addons` | The plugin add-ons, with their fixtures and tests: the CRM adapters a downstream lists in `GOLDEN_PLUGINS` (`golden_erp.addons.aircall`, `golden_erp.addons.gmail`, `golden_erp.addons.clickup`, `golden_erp.addons.klaviyo`, `golden_erp.addons.google_ads`, `golden_erp.addons.hubspot_export`; dotted paths in [crm/adapters.md](crm/adapters.md)), plus `golden_erp.addons.fixture_crm` and `golden_erp.addons.example_audit_notifier`, which ship only because the test suite uses them and must **never** be listed by a deployment |
 
 Not shipped: `config/` (the repository's own runnable project shell:
@@ -63,7 +64,12 @@ fixture (`golden_erp/addons/clickup/fixtures/erase/case.json`) was installed.
 
 `[project].dependencies` mirrors `requirements/base.txt`, so the wheel alone is
 a complete runtime install. Server extras: `fincas[prod]` (uvicorn,
-gunicorn, sentry-sdk). The include list is explicit in `pyproject.toml`; a
+gunicorn, sentry-sdk). `fincas[mcp]` (`requirements/mcp.txt`) adds the MCP
+library, which only the MCP server add-on and the staff chat's in-process tools
+need: without it the project runs, the add-on cannot be enabled, and the chat
+answers without ERP tools unless `CHAT_TOOLS_VIA_MCP` points it at a server
+(system check `chat.W001`). The container image installs it. `erp_assist` ships
+as an import alias of `golden_erp.addons.mcp_server.tools` until v0.6.0. The include list is explicit in `pyproject.toml`; a
 new app package must be added there or it will not ship.
 
 ## Downstream settings and URLs

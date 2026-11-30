@@ -112,6 +112,8 @@ CONTRACT_ACTIONS = {
     ("orders.Quote", "convert_to_order"): (
         "orders.change_quote", "orders.add_order", "orders.view_order", "crm.change_engagement",
     ),
+    ("orders.Order", "send_confirmation"): ("orders.view_order", "orders.send_order_confirmation"),
+    ("crm.Engagement", "move"): ("crm.change_engagement",),
     ("orders.Order", "transition"): ("orders.change_order",),
     ("orders.Order", "recalculate"): ("orders.change_order",),
     ("orders.Order", "duplicate"): ("orders.view_order", "orders.add_order"),

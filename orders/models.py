@@ -665,6 +665,9 @@ class Order(BaseModel):
 
     class Meta:
         ordering = ["-order_date"]
+        permissions = [
+            ("send_order_confirmation", "Can send the order confirmation email"),
+        ]
         constraints = [
             # One Order per Stripe PaymentIntent: the checkout's own create
             # and a webhook backstop can race for the same intent. Blank ids

@@ -1,0 +1,2 @@
+# The MCP server add-on and the staff chat's in-process tools (the `mcp` extra).
+mcp>=2.3,<3

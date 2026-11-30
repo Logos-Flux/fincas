@@ -317,11 +317,16 @@ admin lists keys read-only with a revoke action.
     existing, and the stock's bin locations).
   - a shipment's `move-lines`: `orders.view_shipmentgroup`,
     `orders.change_orderlineitem` and `orders.view_orderlineitem`.
+  - an engagement's `move`: `crm.change_engagement`.
+  - an order's `send-confirmation`: `orders.view_order` and
+    `orders.send_order_confirmation`. This is the one listed action that sends
+    mail, and the permission exists only for it, so a role sends mail only
+    when it is granted that by name.
 
   They need a pinned company like any write, and the storefront never
   reaches one. An action whose effect no model permission describes is not
-  listed and stays refused: `send-confirmation` (mail), a purchase order's
-  `receive` (stock and the ledger), the CRM stage and task actions,
+  listed and stays refused: a purchase order's
+  `receive` (stock and the ledger), an engagement's `win` / `lose` / `reopen`, the CRM task actions,
   fiscal-period `close`/`reopen`, a webhook `ping`. A read-only (GET)
   `@action` is a safe request and needs `view_<model>`, as before.
   `core/tests/test_service_action_contract.py` fails when a viewset's list

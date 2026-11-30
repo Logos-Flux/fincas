@@ -312,6 +312,9 @@ class EngagementViewSet(_CrmViewSet):
     """
 
     permission_classes = [PrincipalPermission]
+    # A move changes the engagement's stage (or pipeline) and writes its
+    # history row. win / lose / reopen stay outside every service contract.
+    service_action_perms = {"move": "change"}
     queryset = Engagement.objects.select_related("pipeline", "stage", "party", "owner")
     serializer_class = EngagementSerializer
     ordering_fields = ["created_at", "updated_at", "next_action_due_at", "last_activity_at",

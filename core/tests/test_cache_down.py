@@ -388,7 +388,7 @@ class NoUnguardedCacheCallsTests(SimpleTestCase):
         "core/throttling.py",    # counters: refuse on failure (CacheTolerantThrottle, the login view)
         "core/oidc_views.py",    # counter: refuses on failure (_throttled)
         "core/testing/no_network.py",  # reads the CACHES setting dict, not the cache
-        "erp_assist/core/_cache.py",   # its own in-memory dict named cache, not Django's
+        "golden_erp/addons/mcp_server/tools/core/_cache.py",  # its own in-memory dict named cache, not Django's
     }
     CALL = re.compile(
         r"\b(?:cache|caches\[[^\]]+\])\.(a?get|a?set|a?add|incr|decr|delete|get_many|set_many|delete_many|touch|clear|has_key)\("

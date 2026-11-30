@@ -11,9 +11,9 @@ from unittest import mock
 
 from django.test import SimpleTestCase
 
-from erp_assist.core import ERPClient, ERPConfig, ERPValidationError
-from erp_assist.core import customers as customers_core
-from erp_assist.core._writable_fields import CUSTOMER_WRITABLE
+from golden_erp.addons.mcp_server.tools.core import ERPClient, ERPConfig, ERPValidationError
+from golden_erp.addons.mcp_server.tools.core import customers as customers_core
+from golden_erp.addons.mcp_server.tools.core._writable_fields import CUSTOMER_WRITABLE
 
 
 class CustomerSupabaseUserIdNotWritableTests(SimpleTestCase):

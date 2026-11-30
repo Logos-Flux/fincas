@@ -276,7 +276,9 @@ class OrderDetailSerializer(GuardedDocumentSerializer):
     class Meta:
         model = Order
         fields = "__all__"
-        read_only_fields = ["id", "order_date", "created_at", "updated_at"]
+        # confirmation_sent_at is set by the send itself: a caller that could
+        # clear it could send the confirmation again.
+        read_only_fields = ["id", "order_date", "created_at", "updated_at", "confirmation_sent_at"]
 
     def validate(self, attrs):
         attrs = super().validate(attrs)
@@ -284,6 +286,14 @@ class OrderDetailSerializer(GuardedDocumentSerializer):
         # the order on another tenant's engagement.
         engagement = attrs.get("engagement", getattr(self.instance, "engagement", None))
         company = attrs.get("company") or getattr(self.instance, "company", None)
+        # The customer receives the order's documents and mail: never another
+        # tenant's. Only a customer named in this request is checked.
+        customer = attrs.get("customer")
+        if (
+            customer is not None and company is not None
+            and customer.company_id is not None and customer.company_id != company.pk
+        ):
+            raise serializers.ValidationError({"customer": "The customer belongs to another company."})
         if engagement is not None and company is not None and engagement.company_id != company.pk:
             raise serializers.ValidationError({"engagement": "The engagement belongs to another company."})
         return attrs

@@ -244,8 +244,10 @@ def action_permissions(view, action) -> tuple[str, ...]:
     with, not just the viewset's own: a conversion that marks its source,
     wins a deal and returns the new document names all three. The lines and
     contacts a document carries are covered by the document. Do not list an
-    action that sends mail, moves stock or posts to the ledger: no model
-    permission describes those. A listed action must not be reachable by GET
+    action that moves stock or posts to the ledger: no model permission
+    describes those. An action that sends mail is listed only with a custom
+    permission made for it (``orders.send_order_confirmation``), so that no
+    role can send by holding ``change_`` alone. A listed action must not be reachable by GET
     (safe requests are decided by ``view_<model>`` before this is consulted);
     ``core/tests/test_service_action_contract.py`` checks that.
     """

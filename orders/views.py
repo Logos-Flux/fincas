@@ -182,8 +182,11 @@ class OrderViewSet(CompanyScopedViewSet):
     ordering_fields = ["order_date", "grand_total"]
     # What each @action means for a service account's contract
     # (core.service_accounts.action_permissions). Unlisted actions stay refused.
-    # send_confirmation is not listed: it sends mail.
     service_action_perms = {
+        # Sends mail, so no model permission covers it: a role must be granted
+        # this one by name. One email per order (confirmation_sent_at is
+        # read-only in the API), to the customer on the order.
+        "send_confirmation": ("view", "orders.send_order_confirmation"),
         "transition": "change",
         "recalculate": "change",
         "duplicate": ("view", "add"),
@@ -195,6 +198,11 @@ class OrderViewSet(CompanyScopedViewSet):
             "orders.view_salesinvoice", "payments.change_payment",
         ),
     }
+    # A service account never confirms an order that did not go through.
+    NO_CONFIRMATION_STATUSES = frozenset({
+        Order.Status.INCOMPLETE, Order.Status.CANCELLED,
+        Order.Status.DECLINED, Order.Status.DISPUTED,
+    })
 
     def get_serializer_class(self):
         if self.action == "list":
@@ -525,12 +533,25 @@ class OrderViewSet(CompanyScopedViewSet):
     def send_confirmation(self, request, pk=None):
         """Send order confirmation email. Called by worker after line items are created."""
         from communications.services import send_order_confirmation
+        from core.service_accounts import is_service_account
 
         order = self.get_object()
         if order.confirmation_sent_at:
             return Response({"status": "already_sent", "order_number": order.order_number})
         if not order.customer or not order.customer.email:
             return Response({"status": "no_email"}, status=400)
+        if is_service_account(request.user) and order.status in self.NO_CONFIRMATION_STATUSES:
+            return Response(
+                {"status": "not_confirmable",
+                 "error": f"An order that is {order.status} is not confirmed to the customer."},
+                status=400,
+            )
+        # Claim the send before sending, so two requests cannot both send.
+        claimed = Order.objects.filter(pk=order.pk, confirmation_sent_at__isnull=True).update(
+            confirmation_sent_at=timezone.now()
+        )
+        if not claimed:
+            return Response({"status": "already_sent", "order_number": order.order_number})
 
         log = send_order_confirmation(
             order=order,
@@ -540,6 +561,8 @@ class OrderViewSet(CompanyScopedViewSet):
         )
         if log and log.status == "sent":
             return Response({"status": "sent", "order_number": order.order_number})
+        # Nothing went out: give the claim back so it can be tried again.
+        Order.objects.filter(pk=order.pk).update(confirmation_sent_at=None)
         return Response(
             {"status": "failed", "error": log.error_message if log else "blocked"},
             status=500,

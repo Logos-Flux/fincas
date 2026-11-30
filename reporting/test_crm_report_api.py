@@ -494,7 +494,7 @@ class LabelLeakTests(ApiFixture):
 
         scanned = {p.relative_to(settings.BASE_DIR).as_posix() for p in machine_python()}
         self.assertIn("reporting/api.py", scanned)
-        self.assertIn("erp_assist/core/crm.py", scanned)
+        self.assertIn("golden_erp/addons/mcp_server/tools/core/crm.py", scanned)
         self.assertIn("reporting/crm_reports.py", scanned)
 
 

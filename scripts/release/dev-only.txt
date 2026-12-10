@@ -12,6 +12,7 @@ TODOS.md
 RELEASE_CHECKLIST*.md
 REPO-REVIEW.md
 docs/release-hardening-plan.md
+docs/client-onboarding-plan.md
 # Our release program and its internal test chapters (the docs lane splits
 # the internal parts of release-testing out into release-testing-internal.md).
 docs/release-process.md

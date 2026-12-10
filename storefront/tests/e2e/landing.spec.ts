@@ -11,9 +11,8 @@ test("gallery lists every landing template", async ({ page }) => {
   }
 });
 
-// Dark, light, white-accent and black-accent skins. Each one's own text and
-// muted colours pass AA, so a failure here is the page's fault, not the
-// palette's (many skins' muted greys fail AA on their own — see TODO.md).
+// Dark, light, white-accent and black-accent skins. The static palette gate
+// covers all 75; these four exercise the landing pages' own color use.
 const THEMES = [
   "issue-tracker",
   "workflow-database",
@@ -45,25 +44,24 @@ for (const t of LANDING_TEMPLATES) {
       );
       await page.goto(`/landing/${t.slug}/`);
       await expect(page.locator("#theme-css")).toHaveAttribute(
-        "href",
-        `/themes/${theme}.css`,
-      );
-      // The href flips before the sheet loads, and text then fades from the
-      // unthemed fallback colour (body/link colour transitions), so wait for
-      // the sheet and then for those transitions — not the looping ambient
-      // animations, which never finish — or axe can catch a mid-fade colour.
-      await page.waitForFunction(
-        (id) =>
-          [...document.styleSheets].some(
-            (sheet) =>
-              sheet.href?.endsWith(`/themes/${id}.css`) &&
-              sheet.cssRules.length > 0,
-          ) &&
-          getComputedStyle(document.documentElement)
-            .getPropertyValue("--color-t-text")
-            .trim() !== "",
+        "data-theme",
         theme,
       );
+      // The import rule exists before its sheet loads, and text then fades
+      // from the unthemed fallback colour (body/link colour transitions), so
+      // wait for the sheet and then those transitions — not the looping ambient
+      // animations, which never finish — or axe can catch a mid-fade colour.
+      await page.waitForFunction(() => {
+        const style = document.getElementById("theme-css") as HTMLStyleElement;
+        const rule = style.sheet?.cssRules[0];
+        return (
+          rule instanceof CSSImportRule &&
+          (rule.styleSheet?.cssRules.length ?? 0) > 0 &&
+          getComputedStyle(document.documentElement)
+            .getPropertyValue("--color-t-text")
+            .trim() !== ""
+        );
+      });
       await page.evaluate(() =>
         Promise.all(
           document

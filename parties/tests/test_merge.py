@@ -237,19 +237,16 @@ class MergeUndoTests(_Base):
         with self.assertRaisesMessage(MergeError, "already been merged"):
             merge(a.party, [b.party], actor="tester")
 
-    def test_party_merged_signal_if_defined(self):
-        from core.plugins import signals
+    def test_party_merged_signal(self):
+        from core.plugins.signals import party_merged
 
-        signal = getattr(signals, "party_merged", None)
-        if signal is None:
-            self.skipTest("party_merged arrives with step 10")
         calls = []
 
         def receiver(sender, **kwargs):
             calls.append(kwargs)
 
-        signal.connect(receiver, weak=False)
-        self.addCleanup(signal.disconnect, receiver)
+        party_merged.connect(receiver, weak=False)
+        self.addCleanup(party_merged.disconnect, receiver)
         a, b = self.pair()
         with self.captureOnCommitCallbacks(execute=True):
             (log,) = merge(a.party, [b.party], actor="tester")

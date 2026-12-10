@@ -29,18 +29,18 @@ export const Footer = component$(() => {
                 Fincas Storefront
               </span>
             </div>
-            <p class="text-xs opacity-70 max-w-sm leading-relaxed">
+            <p class="text-xs max-w-sm leading-relaxed">
               Open-source, headless B2B commerce storefront built with Qwik City
               & TailwindCSS. Connected to the Fincas general ledger, automated
               fulfillment, and double-entry accounting engine.
             </p>
             <div class="flex items-center gap-3 pt-2 text-xs">
-              <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-medium">
-                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+              <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-t-success border border-t-success/20 font-medium">
+                <span class="w-1.5 h-1.5 rounded-full bg-t-success" />
                 Headless Engine Online
               </span>
-              <span class="opacity-40">|</span>
-              <span class="opacity-60">75+ Dynamic Design Specs</span>
+              <span>|</span>
+              <span>75+ Dynamic Design Specs</span>
             </div>
           </div>
 
@@ -51,26 +51,18 @@ export const Footer = component$(() => {
             >
               Resources
             </h4>
-            <ul class="space-y-2 text-xs opacity-75">
+            <ul class="space-y-2 text-xs">
               <li>
-                <Link href="/" class="hover:opacity-100 transition-opacity">
-                  Catalog Products
-                </Link>
+                <Link href="/">Catalog Products</Link>
               </li>
               <li>
-                <Link
-                  href="/design-specs"
-                  class="hover:opacity-100 transition-opacity"
-                >
-                  Design Specs Showcase
-                </Link>
+                <Link href="/design-specs">Design Specs Showcase</Link>
               </li>
               <li>
                 <a
                   href={`${getBackendOrigin()}/api/docs/`}
                   target="_blank"
                   rel="noreferrer"
-                  class="hover:opacity-100 transition-opacity"
                 >
                   OpenAPI 3.0 Documentation ↗
                 </a>
@@ -80,7 +72,6 @@ export const Footer = component$(() => {
                   href={`${getBackendOrigin()}/erp/`}
                   target="_blank"
                   rel="noreferrer"
-                  class="hover:opacity-100 transition-opacity"
                 >
                   Fincas Admin Console ↗
                 </a>
@@ -95,7 +86,7 @@ export const Footer = component$(() => {
             >
               Enterprise Stack
             </h4>
-            <ul class="space-y-2 text-xs opacity-75">
+            <ul class="space-y-2 text-xs">
               <li>Python 3.12 & Django 5.1</li>
               <li>Qwik City 1.20 (Resumable)</li>
               <li>TailwindCSS & DaisyUI</li>
@@ -107,7 +98,7 @@ export const Footer = component$(() => {
 
         <div
           class="mt-8 pt-8 border-t border-white/5 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs"
-          style={{ color: "var(--color-t-muted, #8a8f98)" }}
+          style={{ color: "var(--color-t-text, #d0d6e0)" }}
         >
           <div>© 2026 Fincas Project. Released under MIT License.</div>
           <div class="flex items-center gap-4">

@@ -9,9 +9,9 @@ are called Fincas. Proof that the wheel works on its own: `make package-check`
 ## Installing from PyPI
 
 ```bash
-pip install "fincas==0.4.8"            # runtime
-pip install "fincas[prod]==0.4.8"      # plus uvicorn, gunicorn, sentry-sdk
-pip install "fincas[prod,mcp]==0.4.8"   # plus the MCP library
+pip install "fincas==0.5.0"            # runtime
+pip install "fincas[prod]==0.5.0"      # plus uvicorn, gunicorn, sentry-sdk
+pip install "fincas[prod,mcp]==0.5.0"  # plus the MCP library
 ```
 
 **Pin an exact version.** Fincas ships migrations with every release, and an

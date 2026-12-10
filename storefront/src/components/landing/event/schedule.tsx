@@ -8,7 +8,7 @@ export const Schedule = component$(() => {
 
   const onKey = $((e: KeyboardEvent) => {
     const n = SCHEDULE.length;
-    let next = active.value;
+    let next: number;
     if (e.key === "ArrowRight") next = (active.value + 1) % n;
     else if (e.key === "ArrowLeft") next = (active.value - 1 + n) % n;
     else if (e.key === "Home") next = 0;

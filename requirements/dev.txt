@@ -1,6 +1,6 @@
 -r base.txt
 -r mcp.txt
-ruff==0.17.3
+ruff==0.17.6
 pytest>=9.2.0,<10
 pytest-django>=4.14.0,<5
 coverage>=7.17.0,<8

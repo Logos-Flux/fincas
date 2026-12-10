@@ -1,6 +1,6 @@
 # One MCP door for every assistant
 
-Status: steps 1 to 5 are in v0.4.8 (and on `main` for 0.5.0); step 6 is open.
+Status: steps 1 to 5 are in v0.4.8 and v0.5.0; step 6 is open.
 
 ## The goal
 

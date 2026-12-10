@@ -40,9 +40,10 @@ export const ThemeSwitcher = component$<ThemeSwitcherProps>((props) => {
     currentTheme.value = themeId;
     try {
       localStorage.setItem("golden_theme", themeId);
-      const link = document.getElementById("theme-css") as HTMLLinkElement;
-      if (link) {
-        link.href = `/themes/${themeId}.css`;
+      const style = document.getElementById("theme-css") as HTMLStyleElement;
+      if (style) {
+        style.dataset.theme = themeId;
+        style.textContent = `@import url("/themes/${themeId}.css") layer(skin);`;
       }
     } catch (err) {
       console.warn("Failed to switch theme:", err);
@@ -208,7 +209,7 @@ export const ThemeSwitcher = component$<ThemeSwitcherProps>((props) => {
                     class="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded font-bold"
                     style={{
                       backgroundColor: "var(--color-t-accent, #5e6ad2)",
-                      color: "#ffffff",
+                      color: "var(--color-t-on-accent, #ffffff)",
                     }}
                   >
                     Active

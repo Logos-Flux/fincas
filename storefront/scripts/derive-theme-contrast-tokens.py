@@ -1,15 +1,20 @@
 #!/usr/bin/env python3
-"""Derive the two contrast tokens every theme skin needs, and write them in.
+"""Derive accessible text and accent tokens for every theme skin.
 
-  --color-t-on-accent   text on an accent fill: black or white, whichever
-                        contrasts more with --color-t-accent.
-  --color-t-accent-ink  accent-coloured text: the accent itself when it already
-                        reads at WCAG AA (4.5:1) on the theme's deep, surface
-                        and card backgrounds, otherwise the accent nudged toward
-                        white (dark themes) or black (light themes) until it does.
+  --color-t-on-accent      text on an accent fill: black or white, whichever
+                           contrasts more with --color-t-accent.
+  --color-t-on-accent-alt  the equivalent for --color-t-accent-alt.
+  --color-t-accent-ink     accent-coloured text on deep, surface and card.
+  --color-t-text           body text on deep, surface and card.
+  --color-t-muted          secondary text on deep, surface and card.
+
+Text and muted stay as close to the original color as possible, moving toward
+white in dark themes or black in light themes until normal text reaches WCAG
+AA (4.5:1). Existing values that pass are left untouched.
 
 Run from storefront/:  python3 scripts/derive-theme-contrast-tokens.py
-Re-run after adding a theme or changing an accent; it rewrites its own block.
+Use --check for a read-only CI gate. Re-run after adding a skin or changing a
+palette; the accent tokens are rewritten in their generated block.
 """
 
 import pathlib
@@ -81,42 +86,136 @@ def derive(css):
     if not accent or not deep:
         return None
     accent = over(accent, deep)
+    accent_alt = over(parse(v.get("--color-t-accent-alt", "")) or accent, deep)
     bgs = [deep] + [over(c, deep) for c in (parse(v.get(k, "")) for k in ("--color-t-surface", "--color-t-card")) if c]
 
     black, white = (0, 0, 0, 1.0), (255, 255, 255, 1.0)
     on_accent = white if contrast(accent, white) >= contrast(accent, black) else black
+    on_accent_alt = white if contrast(accent_alt, white) >= contrast(accent_alt, black) else black
 
     toward = white if luminance(deep) < 0.18 else black
     ink, t = accent, 0.0
     while min(contrast(ink, bg) for bg in bgs) < AA and t < 1:
         t = round(t + 0.02, 2)
         ink = mix(accent, toward, t)
-    return hexify(on_accent), hexify(ink), contrast(accent, on_accent)
+    return hexify(on_accent), hexify(on_accent_alt), hexify(ink), contrast(accent, on_accent)
+
+
+def text_backgrounds(v):
+    deep = parse(v.get("--color-t-deep", ""))
+    if not deep:
+        return None, []
+    backgrounds = [deep]
+    backgrounds.extend(
+        over(color, deep) for token in ("surface", "card") if (color := parse(v.get(f"--color-t-{token}", "")))
+    )
+    return deep, backgrounds
+
+
+def readable_color(value, deep, backgrounds):
+    original = parse(value)
+    if not original or not backgrounds:
+        return None
+    if min(contrast(over(original, background), background) for background in backgrounds) >= AA:
+        return None
+    original = over(original, deep)
+    toward = (255, 255, 255, 1.0) if luminance(deep) < 0.18 else (0, 0, 0, 1.0)
+    for step in range(101):
+        candidate = hexify(mix(original, toward, step / 100))
+        color = parse(candidate)
+        if min(contrast(color, background) for background in backgrounds) >= AA:
+            return candidate
+    return None
+
+
+def repair_text_tokens(css):
+    """Return CSS with failing text/muted declarations minimally adjusted."""
+    root = re.search(r":root\s*\{(.*?)\n\}", css, re.S)
+    if not root:
+        return css, [], ["no :root block"]
+    values = root_vars(css)
+    deep, backgrounds = text_backgrounds(values)
+    if not deep or len(backgrounds) != 3:
+        return css, [], ["deep, surface and card must be parsable colors"]
+
+    adjusted = []
+    unresolved = []
+    for token in ("text", "muted"):
+        name = f"--color-t-{token}"
+        color = parse(values.get(name, ""))
+        if not color:
+            unresolved.append(f"{name} is missing or not a parsable color")
+            continue
+        replacement = readable_color(values.get(name, ""), deep, backgrounds)
+        if replacement is None:
+            if any(contrast(over(color, background), background) < AA for background in backgrounds):
+                unresolved.append(f"{name} cannot reach AA on every background")
+            continue
+        block = root.group(1)
+        declaration = re.compile(rf"({re.escape(name)}\s*:\s*)[^;]+;")
+        updated, count = declaration.subn(rf"\g<1>{replacement};", block, count=1)
+        if count != 1:
+            unresolved.append(name)
+            continue
+        css = css[: root.start(1)] + updated + css[root.end(1) :]
+        root = re.search(r":root\s*\{(.*?)\n\}", css, re.S)
+        adjusted.append(f"{name}={replacement}")
+    return css, adjusted, unresolved
+
+
+def update_theme(css):
+    css, adjusted, unresolved = repair_text_tokens(css)
+    css = re.sub(re.escape(BEGIN) + r".*?" + re.escape(END) + r"\n", "", css, flags=re.S)
+    got = derive(css)
+    if not got:
+        return css, adjusted, unresolved + ["no parsable accent/deep"], None
+    on_accent, on_accent_alt, ink, ratio = got
+    lines = [
+        BEGIN,
+        f"  --color-t-on-accent: {on_accent};",
+        f"  --color-t-on-accent-alt: {on_accent_alt};",
+    ]
+    # A theme that defines its own accent-ink keeps it.
+    if "--color-t-accent-ink" not in root_vars(css):
+        lines.append(f"  --color-t-accent-ink: {ink};")
+    lines.append(END)
+    css = re.sub(r"(:root\s*\{\n)", lambda m: m.group(1) + "\n".join(lines) + "\n", css, count=1)
+    return css, adjusted, unresolved, ratio
 
 
 def main():
+    check = sys.argv[1:] == ["--check"]
+    if sys.argv[1:] and not check:
+        print(f"usage: {pathlib.Path(sys.argv[0]).name} [--check]", file=sys.stderr)
+        return 2
+    failures = []
     weak = []
-    for path in sorted(THEMES.glob("*.css")):
-        css = path.read_text()
-        css = re.sub(re.escape(BEGIN) + r".*?" + re.escape(END) + r"\n", "", css, flags=re.S)
-        got = derive(css)
-        if not got:
-            print(f"skip {path.name}: no parsable accent/deep", file=sys.stderr)
-            continue
-        on_accent, ink, ratio = got
-        lines = [BEGIN, f"  --color-t-on-accent: {on_accent};"]
-        # A theme that defines its own accent-ink keeps it.
-        if "--color-t-accent-ink" not in root_vars(css):
-            lines.append(f"  --color-t-accent-ink: {ink};")
-        lines.append(END)
-        css = re.sub(r"(:root\s*\{\n)", lambda m: m.group(1) + "\n".join(lines) + "\n", css, count=1)
-        path.write_text(css)
-        if ratio < AA:
+    paths = sorted(THEMES.glob("*.css"))
+    for path in paths:
+        original = path.read_text()
+        css, adjusted, unresolved, ratio = update_theme(original)
+        if unresolved or (check and css != original):
+            details = adjusted + unresolved
+            if not details:
+                details = ["generated accent tokens are stale"]
+            failures.append(f"{path.stem}: {', '.join(details)}")
+        if not check and css != original:
+            path.write_text(css)
+        if ratio is not None and ratio < AA:
             weak.append(f"{path.stem} ({ratio:.2f}:1)")
+    if failures:
+        print("theme palette check failed:", file=sys.stderr)
+        print("  " + "\n  ".join(failures), file=sys.stderr)
+        if check:
+            print("run python3 scripts/derive-theme-contrast-tokens.py", file=sys.stderr)
+        return 1
     if weak:
         print("accent fills where neither black nor white reaches 4.5:1 (large text only):")
         print("  " + ", ".join(weak))
+    if check:
+        print(f"{len(paths)} theme palettes pass WCAG AA for text and muted tokens")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

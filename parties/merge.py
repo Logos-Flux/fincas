@@ -45,6 +45,8 @@ from django.db import IntegrityError, transaction
 from django.db.models import F, Q
 from django.utils import timezone
 
+from core.plugins.signals import party_merged, party_unmerged
+
 from .dedupe import BLOCK_DIFFERENT_USERS, BLOCK_SELF_PARTY, BLOCK_TWO_ACCOUNT_HOLDERS
 from .normalize import person_display_name
 
@@ -243,9 +245,8 @@ def merge(survivor, losers, *, actor: str, field_picks: dict | None = None, appr
                        approval_row=approval_row)
             for lid in loser_ids
         ]
-        if _signal("party_merged") is not None:
-            _emit("party_merged", survivor=Party.objects.get(pk=s.pk),
-                  merged=[Party.objects.get(pk=lid) for lid in loser_ids], merge_id=merge_id)
+        _emit(party_merged, survivor=Party.objects.get(pk=s.pk),
+              merged=[Party.objects.get(pk=lid) for lid in loser_ids], merge_id=merge_id)
     return logs
 
 
@@ -710,8 +711,8 @@ def unmerge(log, *, actor: str = "", force: bool = False, emit_signal: bool = Tr
         log.undone_at = timezone.now()
         log.undone_by = (actor or "")[:255]
         log.save(update_fields=["undone_at", "undone_by", "updated_at"])
-        if emit_signal and _signal("party_unmerged") is not None:
-            _emit("party_unmerged", survivor=survivor, restored=[Party._base_manager.get(pk=log.loser_id)],
+        if emit_signal:
+            _emit(party_unmerged, survivor=survivor, restored=[Party._base_manager.get(pk=log.loser_id)],
                   merge_id=log.merge_id)
     return log
 
@@ -727,10 +728,8 @@ def unmerge_group(merge_id, *, actor: str = "", force: bool = False) -> list:
             raise MergeError("Nothing to undo for this merge.")
         for log in logs:
             unmerge(log, actor=actor, force=force, emit_signal=False)
-        if _signal("party_unmerged") is None:
-            return logs
         restored = list(Party._base_manager.filter(pk__in=[log.loser_id for log in logs]))
-        _emit("party_unmerged", survivor=Party._base_manager.get(pk=logs[0].survivor_id),
+        _emit(party_unmerged, survivor=Party._base_manager.get(pk=logs[0].survivor_id),
               restored=restored, merge_id=merge_id)
     return logs
 
@@ -771,23 +770,7 @@ def _restore(before: dict, removed: dict):
 # --- signals -------------------------------------------------------------------
 
 
-def _signal(name: str):
-    from core.plugins import signals
-
-    return getattr(signals, name, None)
-
-
-def _emit(name: str, **kwargs):
-    """Send ``core.plugins.signals.<name>`` on commit, if this build defines it.
-
-    ``party_merged`` / ``party_unmerged`` arrive with CRM Phase 2 step 10;
-    until then this is a no-op, so step 6 does not depend on that PR.
-    TODO(step 10): once the signals are on main, import them directly and drop
-    the ``getattr`` fallback.
-    """
-    signal = _signal(name)
-    if signal is None:
-        return
+def _emit(signal, **kwargs):
     from core.plugins.dispatch import emit
 
     from .models import Party

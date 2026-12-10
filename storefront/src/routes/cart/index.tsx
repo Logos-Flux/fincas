@@ -158,7 +158,7 @@ export default component$(() => {
     return (
       <div class="max-w-3xl mx-auto px-4 py-16 text-center space-y-6">
         <div
-          class="w-16 h-16 rounded-2xl mx-auto flex items-center justify-center text-2xl font-black text-white shadow-xl"
+          class="w-16 h-16 rounded-2xl mx-auto flex items-center justify-center text-2xl font-black text-t-on-accent shadow-xl"
           style={{ backgroundColor: "var(--color-t-accent, #5e6ad2)" }}
         >
           ✓
@@ -312,7 +312,7 @@ export default component$(() => {
         <div class="pt-4 flex items-center justify-center gap-4">
           <Link
             href="/"
-            class="px-5 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider text-white shadow-lg"
+            class="px-5 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider text-t-on-accent shadow-lg"
             style={{ backgroundColor: "var(--color-t-accent, #5e6ad2)" }}
           >
             ← Return to Catalog
@@ -358,7 +358,7 @@ export default component$(() => {
           </p>
           <Link
             href="/"
-            class="inline-block px-5 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider text-white shadow-md"
+            class="inline-block px-5 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider text-t-on-accent shadow-md"
             style={{ backgroundColor: "var(--color-t-accent, #5e6ad2)" }}
           >
             Browse Products →
@@ -759,7 +759,7 @@ export default component$(() => {
             <div class="space-y-2">
               {appliedCoupon.value ? (
                 <div class="flex items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs">
-                  <span class="font-mono font-bold text-emerald-300">
+                  <span class="font-mono font-bold text-t-success">
                     {appliedCoupon.value.code}
                   </span>
                   <span style={{ color: "var(--color-t-muted, #8a8f98)" }}>
@@ -824,7 +824,7 @@ export default component$(() => {
                 <span class="font-mono font-semibold">${subtotal} USD</span>
               </div>
               {discountCents > 0 && (
-                <div class="flex justify-between font-semibold text-emerald-300">
+                <div class="flex justify-between font-semibold text-t-success">
                   <span>Coupon {appliedCoupon.value?.code}</span>
                   <span class="font-mono">
                     −${centsToAmount(discountCents)} USD
@@ -836,7 +836,7 @@ export default component$(() => {
                 style={{ color: "var(--color-t-muted, #8a8f98)" }}
               >
                 <span>Freight Shipping</span>
-                <span class="font-semibold font-mono text-emerald-300">
+                <span class="font-semibold font-mono text-t-success">
                   Calculated on dispatch
                 </span>
               </div>
@@ -901,7 +901,7 @@ export default component$(() => {
               type="button"
               onClick$={handleSubmit}
               disabled={isSubmitting.value}
-              class="w-full py-3.5 rounded-xl font-bold text-xs uppercase tracking-wider text-white shadow-xl transition-all active:scale-95 cursor-pointer disabled:opacity-50"
+              class="w-full py-3.5 rounded-xl font-bold text-xs uppercase tracking-wider text-t-on-accent shadow-xl transition-all active:scale-95 cursor-pointer disabled:opacity-50"
               style={{
                 backgroundColor: "var(--color-t-accent, #5e6ad2)",
                 boxShadow:

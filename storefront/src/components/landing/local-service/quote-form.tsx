@@ -149,9 +149,7 @@ export const QuoteForm = component$(() => {
       <div class="bg-t-accent px-5 sm:px-6 py-3 flex items-center justify-between gap-3">
         <h2
           id="quote-title"
-          class="text-base font-bold font-[family-name:var(--font-display)]"
-          // Theme skins colour h1-h3 directly, which beats utility classes.
-          style={{ color: "var(--color-t-on-accent)" }}
+          class="text-base font-bold font-[family-name:var(--font-display)] text-t-on-accent"
         >
           Get a free quote
         </h2>

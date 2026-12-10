@@ -639,11 +639,9 @@ export default component$(() => {
             <h2
               id="saas-cta-title"
               class={[
-                "text-3xl sm:text-5xl font-bold tracking-tight leading-[1.05]",
+                "text-3xl sm:text-5xl font-bold tracking-tight leading-[1.05] text-t-on-accent",
                 display,
               ]}
-              // Theme skins colour h1-h3 directly, which beats utility classes.
-              style={{ color: "var(--color-t-on-accent)" }}
             >
               Send one CSV. See next month's stockouts.
             </h2>

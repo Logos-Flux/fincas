@@ -23,10 +23,11 @@ export default component$(() => {
             href={`${import.meta.env.BASE_URL}manifest.json`}
           />
         )}
-        <link
+        <style dangerouslySetInnerHTML="@layer theme, base, components, skin, utilities;" />
+        <style
           id="theme-css"
-          rel="stylesheet"
-          href={`/themes/${DEFAULT_THEME_ID}.css`}
+          data-theme={DEFAULT_THEME_ID}
+          dangerouslySetInnerHTML={`@import url("/themes/${DEFAULT_THEME_ID}.css") layer(skin);`}
         />
         <script
           dangerouslySetInnerHTML={`
@@ -38,7 +39,11 @@ export default component$(() => {
                   t = legacy[t];
                   localStorage.setItem('golden_theme', t);
                 }
-                if (t) document.getElementById('theme-css').href = '/themes/' + t + '.css';
+                if (t) {
+                  var skin = document.getElementById('theme-css');
+                  skin.dataset.theme = t;
+                  skin.textContent = '@import url(' + JSON.stringify('/themes/' + t + '.css') + ') layer(skin);';
+                }
               } catch(e) {}
             })();
           `}

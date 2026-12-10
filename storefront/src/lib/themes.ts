@@ -3,26 +3,27 @@ export interface ThemeMeta {
   name: string;
   category: "Tech & Modern" | "Editorial & Luxury" | "Bold & Vibrant" | "Clean & SaaS" | "All";
   accent: string;
+  onAccent: string;
   background: string;
   isDark: boolean;
 }
 
 export const FEATURED_THEMES: ThemeMeta[] = [
-  { id: "issue-tracker", name: "Issue Tracker", category: "Tech & Modern", accent: "#5e6ad2", background: "#08090a", isDark: true },
-  { id: "payments-platform", name: "Payments Platform", category: "Tech & Modern", accent: "#533afd", background: "#f6f9fc", isDark: false },
-  { id: "backend-platform", name: "Postgres Backend Platform", category: "Tech & Modern", accent: "#3ecf8e", background: "#1c1c1c", isDark: true },
-  { id: "consumer-electronics", name: "Consumer Electronics", category: "Clean & SaaS", accent: "#0071e3", background: "#000000", isDark: true },
-  { id: "productivity-launcher", name: "Productivity Launcher", category: "Tech & Modern", accent: "#ff6363", background: "#0f0e13", isDark: true },
-  { id: "frontend-cloud", name: "Frontend Cloud", category: "Tech & Modern", accent: "#0070f3", background: "#000000", isDark: true },
-  { id: "mecha-command", name: "Mecha Command Center", category: "Bold & Vibrant", accent: "#00ff66", background: "#1a0826", isDark: true },
-  { id: "solar-industrial", name: "Solar Industrial", category: "Clean & SaaS", accent: "#278040", background: "#042e0d", isDark: true },
-  { id: "swiss-luxury", name: "Swiss Luxury", category: "Editorial & Luxury", accent: "#c5a059", background: "#0e0f11", isDark: true },
-  { id: "clean-engineering", name: "Clean Engineering", category: "Editorial & Luxury", accent: "#0066cc", background: "#fbfbfb", isDark: false },
-  { id: "notes-workspace", name: "Notes Workspace", category: "Clean & SaaS", accent: "#2eaadc", background: "#191919", isDark: true },
-  { id: "italian-sports-car", name: "Italian Sports Car Company", category: "Bold & Vibrant", accent: "#ff2800", background: "#111111", isDark: true },
-  { id: "no-code-site-builder", name: "No-Code Site Builder", category: "Tech & Modern", accent: "#0055ff", background: "#000000", isDark: true },
-  { id: "monochrome-editorial", name: "Monochrome Editorial", category: "Editorial & Luxury", accent: "#ffffff", background: "#050505", isDark: true },
-  { id: "email-api", name: "Email API", category: "Tech & Modern", accent: "#ffffff", background: "#000000", isDark: true },
+  { id: "issue-tracker", name: "Issue Tracker", category: "Tech & Modern", accent: "#5e6ad2", onAccent: "#ffffff", background: "#08090a", isDark: true },
+  { id: "payments-platform", name: "Payments Platform", category: "Tech & Modern", accent: "#533afd", onAccent: "#ffffff", background: "#f6f9fc", isDark: false },
+  { id: "backend-platform", name: "Postgres Backend Platform", category: "Tech & Modern", accent: "#3ecf8e", onAccent: "#000000", background: "#171717", isDark: true },
+  { id: "consumer-electronics", name: "Consumer Electronics", category: "Clean & SaaS", accent: "#0066cc", onAccent: "#ffffff", background: "#f5f5f7", isDark: false },
+  { id: "productivity-launcher", name: "Productivity Launcher", category: "Tech & Modern", accent: "#ff6363", onAccent: "#000000", background: "#07080a", isDark: true },
+  { id: "frontend-cloud", name: "Frontend Cloud", category: "Tech & Modern", accent: "#0a72ef", onAccent: "#000000", background: "#fafafa", isDark: false },
+  { id: "mecha-command", name: "Mecha Command Center", category: "Bold & Vibrant", accent: "#7b2fbe", onAccent: "#ffffff", background: "#030c1d", isDark: true },
+  { id: "solar-industrial", name: "Solar Industrial", category: "Clean & SaaS", accent: "#1d64c6", onAccent: "#ffffff", background: "#f7f8fa", isDark: false },
+  { id: "swiss-luxury", name: "Swiss Luxury", category: "Editorial & Luxury", accent: "#3e3e47", onAccent: "#ffffff", background: "#f6f6fa", isDark: false },
+  { id: "clean-engineering", name: "Clean Engineering", category: "Editorial & Luxury", accent: "#c4398d", onAccent: "#ffffff", background: "#fbfbfb", isDark: false },
+  { id: "notes-workspace", name: "Notes Workspace", category: "Clean & SaaS", accent: "#0075de", onAccent: "#000000", background: "#f6f5f4", isDark: false },
+  { id: "italian-sports-car", name: "Italian Sports Car Company", category: "Bold & Vibrant", accent: "#da291c", onAccent: "#ffffff", background: "#000000", isDark: true },
+  { id: "no-code-site-builder", name: "No-Code Site Builder", category: "Tech & Modern", accent: "#0099ff", onAccent: "#000000", background: "#000000", isDark: true },
+  { id: "monochrome-editorial", name: "Monochrome Editorial", category: "Editorial & Luxury", accent: "#1d1d1d", onAccent: "#ffffff", background: "#f9f9f9", isDark: false },
+  { id: "email-api", name: "Email API", category: "Tech & Modern", accent: "#ff801f", onAccent: "#000000", background: "#000000", isDark: true },
 ];
 
 /** Every theme skin in public/themes, with its display name. Names describe

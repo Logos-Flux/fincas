@@ -35,10 +35,32 @@ test("a pre-rename theme id in localStorage migrates to its new file", async ({
   await page.addInitScript(() => localStorage.setItem("golden_theme", "spacex"));
   await page.goto("/");
   await expect(page.locator("#theme-css")).toHaveAttribute(
-    "href",
-    "/themes/space-company.css",
+    "data-theme",
+    "space-company",
   );
   expect(await page.evaluate(() => localStorage.getItem("golden_theme"))).toBe(
     "space-company",
   );
+});
+
+test("layered skin heading rules yield to text color utilities", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    localStorage.setItem("golden_theme", "ride-hailing"),
+  );
+  for (const [path, name] of [
+    ["/landing/local-service/", "Get a free quote"],
+    ["/landing/saas/", "Send one CSV. See next month's stockouts."],
+  ]) {
+    await page.goto(path);
+    await expect(page.locator("#theme-css")).toHaveAttribute(
+      "data-theme",
+      "ride-hailing",
+    );
+    await expect(page.getByRole("heading", { name })).toHaveCSS(
+      "color",
+      "rgb(255, 255, 255)",
+    );
+  }
 });

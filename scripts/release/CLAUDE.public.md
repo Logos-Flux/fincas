@@ -28,7 +28,7 @@ those names.
 
 ## Running things
 
-- Python 3.12, Django 6.0, PostgreSQL 17 in production, SQLite for the quick loop.
+- Python 3.12, Django 6.1, PostgreSQL 17 in production, SQLite for the quick loop.
 - `make test` runs the suite on SQLite. On Postgres:
   `TEST_DATABASE_URL=postgres://… python manage.py test --noinput --parallel 4 --settings=config.settings.test`.
 - `make lint` (ruff), `make check` (system checks, `makemigrations --check`),

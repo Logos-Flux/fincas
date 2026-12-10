@@ -84,7 +84,7 @@ export default component$(() => {
             </span>
           </h1>
 
-          <p class="text-sm sm:text-base opacity-75 leading-relaxed max-w-2xl">
+          <p class="text-sm sm:text-base leading-relaxed max-w-2xl">
             A fully reactive B2B e-shop demonstrating zero-hydration Qwik City
             paired with Fincas’s double-entry general ledger, tiered price
             books, and outbound webhook engine.
@@ -93,7 +93,7 @@ export default component$(() => {
           <div class="pt-4 flex flex-wrap items-center gap-3">
             <a
               href="#catalog"
-              class="px-5 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider text-white shadow-lg transition-transform active:scale-95 cursor-pointer"
+              class="px-5 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider text-t-on-accent shadow-lg transition-transform active:scale-95 cursor-pointer"
               style={{
                 backgroundColor: "var(--color-t-accent, #5e6ad2)",
                 boxShadow:
@@ -124,15 +124,13 @@ export default component$(() => {
             >
               REST API
             </div>
-            <div class="opacity-60 text-[11px] mt-0.5">
-              OpenAPI 3.0 Headless
-            </div>
+            <div class="text-[11px] mt-0.5">OpenAPI 3.0 Headless</div>
           </div>
           <div>
-            <div class="font-mono text-lg font-black text-emerald-400">
+            <div class="font-mono text-lg font-black text-t-success">
               Live Sync
             </div>
-            <div class="opacity-60 text-[11px] mt-0.5">Tiered Price Books</div>
+            <div class="text-[11px] mt-0.5">Tiered Price Books</div>
           </div>
           <div>
             <div
@@ -144,17 +142,13 @@ export default component$(() => {
             >
               75 Themes
             </div>
-            <div class="opacity-60 text-[11px] mt-0.5">
-              Instant Hot-Swapping
-            </div>
+            <div class="text-[11px] mt-0.5">Instant Hot-Swapping</div>
           </div>
           <div>
-            <div class="font-mono text-lg font-black text-amber-400">
+            <div class="font-mono text-lg font-black text-t-warning">
               Double-Entry
             </div>
-            <div class="opacity-60 text-[11px] mt-0.5">
-              General Ledger Accounting
-            </div>
+            <div class="text-[11px] mt-0.5">General Ledger Accounting</div>
           </div>
         </div>
       </section>
@@ -176,7 +170,7 @@ export default component$(() => {
                 class={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
                   selectedCategory.value === cat
                     ? "shadow-sm"
-                    : "opacity-75 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/5"
+                    : "hover:bg-black/5 dark:hover:bg-white/5"
                 }`}
                 style={{
                   backgroundColor:
@@ -185,7 +179,7 @@ export default component$(() => {
                       : "transparent",
                   color:
                     selectedCategory.value === cat
-                      ? "#ffffff"
+                      ? "var(--color-t-on-accent, #ffffff)"
                       : "var(--color-t-text, #d0d6e0)",
                 }}
               >
@@ -224,7 +218,7 @@ export default component$(() => {
         {/* Product Grid */}
         {filteredProducts.length === 0 ? (
           <div
-            class="rounded-2xl border p-12 text-center opacity-60 space-y-2"
+            class="rounded-2xl border p-12 text-center space-y-2"
             style={{
               backgroundColor: "var(--color-t-card, #191a1b)",
               borderColor: "var(--color-t-border, rgba(255, 255, 255, 0.08))",

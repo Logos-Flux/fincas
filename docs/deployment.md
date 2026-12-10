@@ -8,7 +8,7 @@ already have Fincas running locally; if not, start with
 
 Fincas runs **one company per instance** (see
 [One instance per company](#one-instance-per-company)). Supported stack:
-Python 3.12, Django 6.0, PostgreSQL 17. SQLite is for development and tests only.
+Python 3.12, Django 6.1, PostgreSQL 17. SQLite is for development and tests only.
 
 Two ways to deploy:
 

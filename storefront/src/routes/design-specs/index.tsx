@@ -27,9 +27,10 @@ export default component$(() => {
     activeTheme.value = themeId;
     try {
       localStorage.setItem("golden_theme", themeId);
-      const link = document.getElementById("theme-css") as HTMLLinkElement;
-      if (link) {
-        link.href = `/themes/${themeId}.css`;
+      const style = document.getElementById("theme-css") as HTMLStyleElement;
+      if (style) {
+        style.dataset.theme = themeId;
+        style.textContent = `@import url("/themes/${themeId}.css") layer(skin);`;
       }
     } catch (err) {
       console.warn(err);
@@ -68,7 +69,7 @@ export default component$(() => {
           </span>
         </h1>
 
-        <p class="text-sm sm:text-base opacity-75 leading-relaxed">
+        <p class="text-sm sm:text-base leading-relaxed">
           Select any template below to immediately morph the design tokens,
           typography, surfaces, borders, buttons, and elevation models across
           this showcase and the entire store.
@@ -91,9 +92,7 @@ export default component$(() => {
             >
               Featured Iconic Design Specs
             </h2>
-            <p class="text-xs opacity-60">
-              Click any system to hot-swap the stylesheet
-            </p>
+            <p class="text-xs">Click any system to hot-swap the stylesheet</p>
           </div>
 
           <div class="flex items-center gap-2 w-full sm:w-64">
@@ -122,7 +121,7 @@ export default component$(() => {
               class={`p-3.5 rounded-2xl border text-left flex flex-col justify-between h-24 transition-all duration-200 cursor-pointer ${
                 activeTheme.value === th.id
                   ? "ring-2 scale-102 shadow-xl"
-                  : "opacity-75 hover:opacity-100 hover:scale-100"
+                  : "hover:scale-100"
               }`}
               style={{
                 backgroundColor: th.background,
@@ -141,8 +140,8 @@ export default component$(() => {
                 />
                 {activeTheme.value === th.id && (
                   <span
-                    class="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded text-white"
-                    style={{ backgroundColor: th.accent }}
+                    class="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded"
+                    style={{ backgroundColor: th.accent, color: th.onAccent }}
                   >
                     Active
                   </span>
@@ -159,8 +158,8 @@ export default component$(() => {
                   class="text-[10px] font-mono mt-0.5"
                   style={{
                     color: th.isDark
-                      ? "rgba(255, 255, 255, 0.6)"
-                      : "rgba(0, 0, 0, 0.6)",
+                      ? "rgba(255, 255, 255, 0.75)"
+                      : "rgba(0, 0, 0, 0.75)",
                   }}
                 >
                   {th.category}
@@ -173,9 +172,7 @@ export default component$(() => {
         {/* Full Themes Dropdown Drawer / List if searched */}
         {searchFilter.value.trim() !== "" && (
           <div class="pt-4 border-t border-white/10 space-y-2">
-            <div class="text-[10px] uppercase font-bold opacity-60">
-              Search Results:
-            </div>
+            <div class="text-[10px] uppercase font-bold">Search Results:</div>
             <div class="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto p-1">
               {filteredThemes.map(({ id, name }) => (
                 <button
@@ -183,8 +180,8 @@ export default component$(() => {
                   onClick$={() => selectTheme(id)}
                   class={`px-2.5 py-1 rounded-lg text-xs font-mono border transition-all ${
                     activeTheme.value === id
-                      ? "bg-white/20 text-white font-bold border-white"
-                      : "opacity-70 hover:opacity-100 border-white/10"
+                      ? "bg-white/20 text-t-bright font-bold border-white"
+                      : "border-white/10"
                   }`}
                 >
                   {name}
@@ -212,7 +209,7 @@ export default component$(() => {
             >
               1. Color Token Surfaces
             </h3>
-            <span class="text-[11px] font-mono opacity-50">
+            <span class="text-[11px] font-mono">
               Active: {themeName(activeTheme.value)}
             </span>
           </div>
@@ -222,42 +219,42 @@ export default component$(() => {
               class="p-3 rounded-xl border border-white/5 bg-[var(--color-t-deep)]"
               style={{ color: "var(--color-t-bright, #ffffff)" }}
             >
-              <span class="opacity-60 text-[10px]">--color-t-deep</span>
+              <span class="text-[10px]">--color-t-deep</span>
               <div class="font-bold mt-1 truncate">Deep Canvas</div>
             </div>
             <div
               class="p-3 rounded-xl border border-white/5 bg-[var(--color-t-surface)]"
               style={{ color: "var(--color-t-bright, #ffffff)" }}
             >
-              <span class="opacity-60 text-[10px]">--color-t-surface</span>
+              <span class="text-[10px]">--color-t-surface</span>
               <div class="font-bold mt-1 truncate">Surface / Panel</div>
             </div>
             <div
               class="p-3 rounded-xl border border-white/5 bg-[var(--color-t-card)]"
               style={{ color: "var(--color-t-bright, #ffffff)" }}
             >
-              <span class="opacity-60 text-[10px]">--color-t-card</span>
+              <span class="text-[10px]">--color-t-card</span>
               <div class="font-bold mt-1 truncate">Card Layer</div>
             </div>
             <div
               class="p-3 rounded-xl border border-white/5 bg-[var(--color-t-hover)]"
               style={{ color: "var(--color-t-bright, #ffffff)" }}
             >
-              <span class="opacity-60 text-[10px]">--color-t-hover</span>
+              <span class="text-[10px]">--color-t-hover</span>
               <div class="font-bold mt-1 truncate">Hover Elevation</div>
             </div>
             <div
-              class="p-3 rounded-xl border border-white/5 text-white"
+              class="p-3 rounded-xl border border-white/5 text-t-on-accent"
               style={{ backgroundColor: "var(--color-t-accent, #5e6ad2)" }}
             >
-              <span class="opacity-80 text-[10px]">--color-t-accent</span>
+              <span class="text-[10px]">--color-t-accent</span>
               <div class="font-bold mt-1 truncate">Brand Accent</div>
             </div>
             <div
-              class="p-3 rounded-xl border border-white/5 text-white"
+              class="p-3 rounded-xl border border-white/5 text-t-on-accent-alt"
               style={{ backgroundColor: "var(--color-t-accent-alt, #7170ff)" }}
             >
-              <span class="opacity-80 text-[10px]">--color-t-accent-alt</span>
+              <span class="text-[10px]">--color-t-accent-alt</span>
               <div class="font-bold mt-1 truncate">Secondary Accent</div>
             </div>
           </div>
@@ -278,14 +275,14 @@ export default component$(() => {
             >
               2. Interactive Buttons & Badges
             </h3>
-            <span class="text-[11px] font-mono opacity-50">Component Spec</span>
+            <span class="text-[11px] font-mono">Component Spec</span>
           </div>
 
           <div class="space-y-4">
             <div class="flex flex-wrap items-center gap-3">
               <button
                 type="button"
-                class="px-4 py-2 rounded-xl text-xs font-bold text-white shadow-lg cursor-pointer"
+                class="px-4 py-2 rounded-xl text-xs font-bold text-t-on-accent shadow-lg cursor-pointer"
                 style={{
                   backgroundColor: "var(--color-t-accent, #5e6ad2)",
                   boxShadow:
@@ -318,16 +315,16 @@ export default component$(() => {
 
             {/* Badges */}
             <div class="flex flex-wrap items-center gap-2 pt-2">
-              <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold text-t-success border border-t-success/30">
                 ● Success
               </span>
-              <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-500/20 text-indigo-400 border border-indigo-500/30">
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold text-t-info border border-t-info/30">
                 ● Info / Live
               </span>
-              <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-400 border border-amber-500/30">
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold text-t-warning border border-t-warning/30">
                 ● Warning
               </span>
-              <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-red-500/20 text-red-400 border border-red-500/30">
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold text-t-error border border-t-error/30">
                 ● Error
               </span>
             </div>
@@ -349,7 +346,7 @@ export default component$(() => {
             >
               3. Typography & Hierarchy
             </h3>
-            <span class="text-[11px] font-mono opacity-50">Font Spec</span>
+            <span class="text-[11px] font-mono">Font Spec</span>
           </div>
 
           <div class="space-y-3">
@@ -365,11 +362,11 @@ export default component$(() => {
             >
               Heading 2 (Section Subtitle)
             </h2>
-            <p class="text-xs leading-relaxed opacity-75">
+            <p class="text-xs leading-relaxed">
               Body paragraph copy rendered with the active design system's
               line-height, letter-spacing, and anti-aliasing optimizations.
             </p>
-            <div class="p-3 rounded-xl bg-black/40 border border-white/5 font-mono text-xs opacity-80">
+            <div class="p-3 rounded-xl bg-t-hover border border-white/5 font-mono text-xs">
               <code>
                 const order = await golden.orders.create(&#123; id: 1042
                 &#125;);
@@ -393,14 +390,12 @@ export default component$(() => {
             >
               4. Form Inputs & Selectors
             </h3>
-            <span class="text-[11px] font-mono opacity-50">
-              Input Focus Spec
-            </span>
+            <span class="text-[11px] font-mono">Input Focus Spec</span>
           </div>
 
           <div class="space-y-3 text-xs">
             <div class="space-y-1">
-              <label class="opacity-70 font-medium">Standard Text Input</label>
+              <label class="font-medium">Standard Text Input</label>
               <input
                 type="text"
                 placeholder="Type something..."
@@ -414,7 +409,7 @@ export default component$(() => {
             </div>
 
             <div class="space-y-1">
-              <label class="opacity-70 font-medium">Select Dropdown</label>
+              <label class="font-medium">Select Dropdown</label>
               <select
                 class="w-full p-2.5 rounded-xl border bg-black/20 outline-none"
                 style={{
@@ -445,14 +440,14 @@ export default component$(() => {
         >
           Experience the Store in "{activeTheme.value}"
         </h2>
-        <p class="text-xs opacity-70 max-w-md mx-auto">
+        <p class="text-xs max-w-md mx-auto">
           The selected design system is active across the entire application
           session.
         </p>
         <div>
           <Link
             href="/"
-            class="inline-block px-6 py-3 rounded-xl font-bold text-xs uppercase tracking-wider text-white shadow-xl transition-transform active:scale-95"
+            class="inline-block px-6 py-3 rounded-xl font-bold text-xs uppercase tracking-wider text-t-on-accent shadow-xl transition-transform active:scale-95"
             style={{
               backgroundColor: "var(--color-t-accent, #5e6ad2)",
               boxShadow:

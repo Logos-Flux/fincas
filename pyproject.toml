@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fincas"
-version = "0.4.8"
+version = "0.5.0"
 description = "Open-source Django ERP with a headless Qwik storefront that runs on it: orders, invoicing, accounting, inventory and CRM"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -21,7 +21,7 @@ classifiers = [
     "Development Status :: 4 - Beta",
     "Environment :: Web Environment",
     "Framework :: Django",
-    "Framework :: Django :: 6.0",
+    "Framework :: Django :: 6.1",
     "Intended Audience :: Developers",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
@@ -31,18 +31,18 @@ classifiers = [
     "Topic :: Office/Business :: Financial :: Accounting",
 ]
 dependencies = [
-    "django>=6.0,<6.1",
+    "django>=6.1.2,<6.2",
     "djangorestframework>=3.16,<4",
-    "django-filter>=25.2,<26",
+    "django-filter>=26.2,<27",
     "django-cors-headers>=4.9,<5",
     "python-dotenv>=1.2,<2",
     "dj-database-url>=3.1,<4",
     "whitenoise>=6.12,<7",
     "requests>=2.32,<3",
-    "django-anymail[mailgun]>=13.0,<14",
+    "django-anymail[mailgun]>=15.2,<16",
     "weasyprint>=70.0,<71",
     "openpyxl>=3.1,<4",
-    "easypost>=9.0,<10",
+    "easypost>=10.8,<11",
     # Security floors (F-050): PyJWT 2.15, pypdf 6.19, urllib3 2.8 (transitive).
     "PyJWT>=2.15,<3",
     "cryptography>=50.0,<51",

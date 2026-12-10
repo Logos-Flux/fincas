@@ -3,7 +3,7 @@
 [![CI](https://github.com/Logos-Flux/fincas/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/Logos-Flux/fincas/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/fincas.svg?cacheSeconds=3600)](https://pypi.org/project/fincas/)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![Django 6.0](https://img.shields.io/badge/django-6.0-092E20?logo=django&logoColor=white)](https://www.djangoproject.com/)
+[![Django 6.1](https://img.shields.io/badge/django-6.1-092E20?logo=django&logoColor=white)](https://www.djangoproject.com/)
 [![Qwik City 1.20](https://img.shields.io/badge/qwik_city-1.20-18B6F6?logo=qwik&logoColor=white)](https://qwik.dev/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
 
@@ -21,7 +21,7 @@ your own Django project, extended with plugins instead of forks.
 both on the same ERP. The demo is shared and its data is reset from time to time.
 
 **Status:** actively maintained, beta. One company per instance. Python 3.12,
-PostgreSQL 17, Django 6.0.
+PostgreSQL 17, Django 6.1.
 
 > **Import name:** the PyPI distribution is `fincas`, but the Python package is
 > `golden_erp` (the project's earlier name), and settings keep the `GOLDEN_*`
@@ -49,15 +49,16 @@ is a [Qwik City](https://qwik.dev/) app in [`storefront/`](storefront/) that
 asks the ERP for everything, on every request.
 
 - **The catalog is the ERP's catalog.** Products, variants, categories,
-  brands, prices with quantity breaks, stock levels and SEO titles and
-  descriptions come straight from the API. Edit a product in the back office
+  brands, prices, stock levels and SEO titles and descriptions come straight
+  from the API. Edit a product in the back office
   and the storefront shows it on the next page load.
 - **Checkout lands in the back office.** A guest checkout creates a real sales
   order with an ERP order number and its cart lines, priced by the server from
   the catalog (never from the browser), ready for staff in the order list.
-- **Customer accounts read the ERP.** Signed-in customers see their profile,
-  their orders and each order's detail through the customer portal API, from
-  the same records your staff work with.
+- **Customer accounts read the ERP.** Once you configure an identity
+  provider, signed-in customers see their profile, their orders and each
+  order's detail through the customer portal API, from the same records your
+  staff work with.
 - **Nothing secret ships to the browser.** The storefront holds no API key. A
   visitor's browser gets a short-lived, least-privilege token that can read
   the catalog and public prices and create a guest order, and nothing else
@@ -72,6 +73,17 @@ asks the ERP for everything, on every request.
 
 Run both locally: `make run` for the ERP, then `make storefront-install` and
 `make storefront-dev` (it talks to `http://localhost:8000/api`).
+
+**Current limits** (the next storefront milestones):
+
+- A guest order gets no tax or shipping, and no payment is taken at
+  checkout; the buyer's payment choice is recorded. The buyer's details are
+  stored but not yet shown in the order editor.
+- Checkout prices each line at its variant's own price. Price lists and
+  quantity breaks are not applied yet; the volume-price table on product
+  pages appears only with the built-in demo catalog.
+- Coupon codes at checkout are a built-in demo list, not the ERP's discount
+  codes (the code is recorded for staff).
 
 ## Install
 
@@ -115,13 +127,15 @@ Docker Compose and the storefront.
 
 - **Sales:** quotes with revisions, sales orders with shipment groups and
   drop-ship lines, sales invoices, payments through pluggable gateways
-  (Stripe and manual included), coupon codes, price lists with customer-tier
-  breaks, tax rates.
+  (Stripe and manual included), coupon codes, price lists and tax rates (stored,
+  but not yet applied to quote and order lines).
 - **Operations:** multi-warehouse stock, purchase orders and receiving, pick
   tickets, carrier rates and labels (EasyPost), PDF quotes, orders, invoices
   and purchase orders (WeasyPrint).
 - **Accounting:** chart of accounts, fiscal periods, journal entries posted
-  from documents by configurable rules, trial balance checks.
+  from documents by configurable rules, optional customer deposits (a
+  prepayment is held as a liability until its invoice is issued), trial
+  balance checks.
 - **CRM:** one party record per person or organization (merge, undo, GDPR-style
   erasure), leads, pipelines and engagements with stage history, tasks,
   communications, custom fields, imports from another CRM's export, and

@@ -150,7 +150,7 @@ export const CartDrawer = component$(() => {
                         </div>
                         {parseFloat(item.selectedPrice) <
                           parseFloat(item.product.base_price ?? "") && (
-                          <div class="text-[10px] text-emerald-400 font-medium">
+                          <div class="text-[10px] text-t-success font-medium">
                             Tier discount applied
                           </div>
                         )}
@@ -188,7 +188,7 @@ export const CartDrawer = component$(() => {
               </p>
               <Link
                 href="/cart"
-                class="w-full py-3 rounded-xl font-bold text-xs uppercase tracking-wider text-white text-center flex items-center justify-center gap-2 transition-transform active:scale-[0.98] shadow-lg"
+                class="w-full py-3 rounded-xl font-bold text-xs uppercase tracking-wider text-t-on-accent text-center flex items-center justify-center gap-2 transition-transform active:scale-[0.98] shadow-lg"
                 style={{
                   backgroundColor: "var(--color-t-accent, #5e6ad2)",
                   boxShadow:

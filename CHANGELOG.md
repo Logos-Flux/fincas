@@ -7,6 +7,72 @@ All notable changes to Fincas are listed here. The format follows
 [docs/releases/](docs/releases/): what to do before upgrading, behavior
 changes, known limitations and the migration list.
 
+## 0.5.0
+
+The first release from `main` since 0.4.3: **Django 6.1** and the other Python
+dependency majors, which the 0.4.4 to 0.4.8 releases held back, plus one
+payment fix. Everything in 0.4.8 is in it. No migrations beyond 0.4.8's and no
+new settings or secrets. **Re-lock your requirements when upgrading**: a
+project that pins Django itself must move that pin to 6.1. Full notes:
+[docs/releases/v0.5.0.md](docs/releases/v0.5.0.md).
+
+### Fixed
+
+- Two simultaneous `POST /api/v1/orders/orders/` requests for one Stripe
+  PaymentIntent no longer leave one of them with a 400. When the other request
+  committed between this one's lookup and its validation, the serializer's
+  unique check on `stripe_payment_intent_id` refused it, although the payment
+  did produce an order; it now gets that order back with 200, as the other two
+  windows of the race already did. Only when that check is the whole error:
+  any other validation error, or an intent held by another company's order,
+  is still a 400 (#271).
+- Storefront: text and controls take their colours from the theme tokens, so
+  every theme skin keeps readable contrast (#275).
+- Storefront build: `css-what` is held at 8.1.0 by an override, the fixed
+  version for three advisories published on 2026-12-10 (GHSA-4x64-245j-54h4,
+  GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff). It is a build-time dependency
+  (svgo, through Qwik City); nothing in the Python package changes (#283).
+
+### Changed
+
+- **Django 6.1 is now required** (`django>=6.1.2,<6.2`; was 6.0). Fincas uses
+  none of the 6.1 removals. The `EMAIL_*` → `MAILERS` deprecation stays a
+  warning until Django 7 (#248).
+  Django 6.1 needs PostgreSQL 15 or later (Fincas is tested on 17) and
+  SQLite 3.37 or later. Three things to know when upgrading:
+  - Pages and template fragments cached with a `Vary` key miss once after the
+    upgrade (Django 6.1 changed those cache keys).
+  - Django 6.1 turns the transitional setting
+    `SIGNED_COOKIE_LEGACY_SALT_FALLBACK` off by default. Fincas sets no signed
+    cookies of its own; a project that does should read Django's note.
+  - Running with `-W error` now fails on `RemovedInDjango2028Warning`: several
+    models override `from_db()` without the new `fetch_mode` argument, and
+    the fallback API signing key (used only when `API_JWT_SIGNING_KEY` is
+    unset) calls `salted_hmac()` without an explicit algorithm. Both keep
+    working on 6.1; they are warnings, not errors.
+- Other dependency majors that needed no code change:
+  - django-filter 26 (`>=26.2,<27`)
+  - easypost 10 (`>=10.8,<11`)
+  - django-anymail 15 (`>=15.2,<16`). Since 14.0, Mailgun refuses a Unicode
+    local part in `from_email` (#248).
+- The storefront moves to:
+  - ESLint 10 and `@eslint/js` 10
+  - globals 17
+  - `@types/node` 26
+  - TypeScript 6.0
+  - vite-tsconfig-paths 6
+
+  Vite 8 and TypeScript 7 wait on upstream: Qwik 1.20 pins `vite <8`, and
+  typescript-eslint caps TypeScript below 6.1 (#247).
+- CI actions move to their new majors (#246):
+  - checkout 7
+  - setup-python 7
+  - upload-artifact 7 and download-artifact 8
+  - setup-buildx 4
+  - gitleaks 3
+- Internal: `parties.merge` imports the `party_merged` / `party_unmerged`
+  signals directly; they are sent as before (#277).
+
 ## 0.4.8
 
 One MCP door for every assistant: the ERP can serve the assistant tools over
@@ -204,7 +270,8 @@ dependency ranges are unchanged (Django 6.0, mcp 1). Full notes:
 ## 0.4.4
 
 Customer-deposit posting and order settlement for payments recorded through
-the API. One migration (`accounting.0004_deposit_account`). Full notes:
+the API, on the 0.4.3 dependency ranges. One migration
+(`accounting.0004_deposit_account`). Full notes:
 [docs/releases/v0.4.4.md](docs/releases/v0.4.4.md).
 
 ### Added

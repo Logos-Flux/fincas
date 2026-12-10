@@ -61,12 +61,12 @@ export const ProductCard = component$<ProductCardProps>(({ product }) => {
             </span>
           ) : product.stock_status === "in_stock" ? (
             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-950/80 text-emerald-300 border border-emerald-500/30">
-              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+              <span class="w-1.5 h-1.5 rounded-full bg-t-success" />
               {product.stock_quantity} In Stock
             </span>
           ) : (
             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-950/80 text-amber-300 border border-amber-500/30">
-              <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping" />
+              <span class="w-1.5 h-1.5 rounded-full bg-t-warning animate-ping" />
               Low Stock
             </span>
           )}
@@ -76,7 +76,7 @@ export const ProductCard = component$<ProductCardProps>(({ product }) => {
       {/* Content */}
       <div class="flex-1 flex flex-col justify-between">
         <div>
-          <div class="text-[11px] font-mono opacity-60 mb-1 flex items-center justify-between">
+          <div class="text-[11px] font-mono mb-1 flex items-center justify-between">
             <span>{product.brand_name}</span>
             <span>SKU: {product.sku}</span>
           </div>
@@ -90,7 +90,7 @@ export const ProductCard = component$<ProductCardProps>(({ product }) => {
             </h3>
           </Link>
 
-          <p class="text-xs opacity-70 mt-1 line-clamp-2 leading-relaxed">
+          <p class="text-xs mt-1 line-clamp-2 leading-relaxed">
             {product.description}
           </p>
         </div>
@@ -102,7 +102,7 @@ export const ProductCard = component$<ProductCardProps>(({ product }) => {
               {product.base_price == null ? (
                 <span
                   class="text-xs font-semibold"
-                  style={{ color: "var(--color-t-muted, #8a8f98)" }}
+                  style={{ color: "var(--color-t-text, #d0d6e0)" }}
                 >
                   Price on request
                 </span>
@@ -114,7 +114,7 @@ export const ProductCard = component$<ProductCardProps>(({ product }) => {
                   >
                     ${product.base_price}
                   </span>
-                  <span class="text-[10px] opacity-60 font-mono uppercase">
+                  <span class="text-[10px] font-mono uppercase">
                     {product.currency}
                   </span>
                 </>
@@ -123,12 +123,10 @@ export const ProductCard = component$<ProductCardProps>(({ product }) => {
             {lowestTierPrice && (
               <div
                 class="text-[10px]"
-                style={{ color: "var(--color-t-muted, #8a8f98)" }}
+                style={{ color: "var(--color-t-text, #d0d6e0)" }}
               >
                 As low as{" "}
-                <span class="font-bold text-emerald-300">
-                  ${lowestTierPrice}
-                </span>{" "}
+                <span class="font-bold text-t-success">${lowestTierPrice}</span>{" "}
                 in volume
               </div>
             )}
@@ -137,7 +135,7 @@ export const ProductCard = component$<ProductCardProps>(({ product }) => {
           <div class="flex items-center gap-1.5">
             <Link
               href={`/products/${product.id}`}
-              class="px-2.5 py-1.5 rounded-lg border text-xs font-semibold opacity-70 hover:opacity-100 hover:bg-white/5 transition-all"
+              class="px-2.5 py-1.5 rounded-lg border text-xs font-semibold hover:bg-white/5 transition-all"
               style={{
                 borderColor: "var(--color-t-border, rgba(255, 255, 255, 0.1))",
               }}
@@ -156,7 +154,7 @@ export const ProductCard = component$<ProductCardProps>(({ product }) => {
                     ? `Ask about ${product.title}: no listed price`
                     : `Sold out: ${product.title}`
               }
-              class={`px-3 py-1.5 rounded-lg text-xs font-bold text-white shadow-md transition-all active:scale-95 ${orderable ? "cursor-pointer" : "cursor-not-allowed opacity-50"}`}
+              class={`px-3 py-1.5 rounded-lg text-xs font-bold text-t-on-accent shadow-md transition-all active:scale-95 ${orderable ? "cursor-pointer" : "cursor-not-allowed opacity-50"}`}
               style={{
                 backgroundColor: "var(--color-t-accent, #5e6ad2)",
                 boxShadow:

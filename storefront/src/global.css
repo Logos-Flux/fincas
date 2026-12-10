@@ -1,3 +1,4 @@
+@layer theme, base, components, skin, utilities;
 @import "tailwindcss";
 
 @theme {
@@ -21,9 +22,10 @@
     --color-t-border-active,
     rgba(113, 112, 255, 0.55)
   );
-  /* Text on an accent fill. Every theme sets it (and --color-t-accent-ink)
+  /* Text on accent fills. Every theme sets these (and --color-t-accent-ink)
      via scripts/derive-theme-contrast-tokens.py. */
   --color-t-on-accent: var(--color-t-on-accent, #ffffff);
+  --color-t-on-accent-alt: var(--color-t-on-accent-alt, #ffffff);
   --font-primary: var(--font-primary, system-ui, -apple-system, sans-serif);
   --font-display: var(--font-display, system-ui, -apple-system, sans-serif);
   --font-mono: var(--font-mono, ui-monospace, Menlo, monospace);

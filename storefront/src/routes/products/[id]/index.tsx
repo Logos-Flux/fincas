@@ -92,7 +92,7 @@ export default component$(() => {
   return (
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-10">
       {/* Breadcrumb Navigation */}
-      <nav class="flex items-center gap-2 text-xs opacity-60">
+      <nav class="flex items-center gap-2 text-xs">
         <Link href="/" class="hover:underline">
           Catalog
         </Link>
@@ -156,12 +156,12 @@ export default component$(() => {
           <div>
             <div
               class="flex items-center gap-2 text-xs font-mono mb-2"
-              style={{ color: "var(--color-t-muted, #8a8f98)" }}
+              style={{ color: "var(--color-t-text, #d0d6e0)" }}
             >
               <span>SKU: {product.sku}</span>
               <span aria-hidden="true">•</span>
               <span
-                class={`capitalize font-semibold ${orderable ? "text-emerald-300" : "text-red-300"}`}
+                class={`capitalize font-semibold ${orderable ? "text-t-success" : "text-t-error"}`}
               >
                 {product.stock_status.replace("_", " ")} (
                 {product.stock_quantity} available)
@@ -187,12 +187,12 @@ export default component$(() => {
             }}
           >
             <div>
-              <div class="text-xs opacity-60">Unit Price:</div>
+              <div class="text-xs">Unit Price:</div>
               <div class="flex items-baseline gap-1.5 mt-0.5">
                 {activePrice == null ? (
                   <span
                     class="text-lg font-semibold"
-                    style={{ color: "var(--color-t-muted, #8a8f98)" }}
+                    style={{ color: "var(--color-t-text, #d0d6e0)" }}
                   >
                     Price on request
                   </span>
@@ -204,7 +204,7 @@ export default component$(() => {
                     >
                       ${activePrice}
                     </span>
-                    <span class="text-xs font-mono opacity-60 uppercase">
+                    <span class="text-xs font-mono uppercase">
                       {product.currency}
                     </span>
                   </>
@@ -213,10 +213,10 @@ export default component$(() => {
             </div>
 
             <div class="text-right text-xs">
-              <div class="font-semibold text-emerald-400">
+              <div class="font-semibold text-t-success">
                 Direct From Warehouse
               </div>
-              <div class="opacity-60 text-[11px] mt-0.5">
+              <div class="text-[11px] mt-0.5">
                 Ships within 24h via Freight/Air
               </div>
             </div>
@@ -257,7 +257,7 @@ export default component$(() => {
                     <div class="font-semibold">{v.name}</div>
                     <div
                       class="font-mono mt-1"
-                      style={{ color: "var(--color-t-muted, #8a8f98)" }}
+                      style={{ color: "var(--color-t-text, #d0d6e0)" }}
                     >
                       ${v.price} {product.currency}
                     </div>
@@ -272,10 +272,10 @@ export default component$(() => {
             <div class="space-y-2">
               <div
                 class="flex items-center justify-between text-xs font-bold uppercase tracking-wider"
-                style={{ color: "var(--color-t-muted, #8a8f98)" }}
+                style={{ color: "var(--color-t-text, #d0d6e0)" }}
               >
                 <span>Volume Price Breaks:</span>
-                <span class="text-[10px] text-emerald-300 font-mono">
+                <span class="text-[10px] text-t-success font-mono">
                   Synced with Fincas Price Books
                 </span>
               </div>
@@ -288,7 +288,7 @@ export default component$(() => {
                 }}
               >
                 <table class="w-full text-left">
-                  <thead class="border-b border-white/5 opacity-60 text-[11px]">
+                  <thead class="border-b border-white/5 text-[11px]">
                     <tr>
                       <th class="p-2.5">Min Quantity</th>
                       <th class="p-2.5">Unit Price</th>
@@ -301,13 +301,13 @@ export default component$(() => {
                         key={idx}
                         class={
                           quantity.value >= tier.min_quantity
-                            ? "bg-white/5 text-white font-bold"
-                            : "opacity-80"
+                            ? "bg-t-hover text-t-bright font-bold"
+                            : ""
                         }
                       >
                         <td class="p-2.5">{tier.min_quantity}+ units</td>
                         <td class="p-2.5">${tier.unit_price}</td>
-                        <td class="p-2.5 text-emerald-400">
+                        <td class="p-2.5 text-t-success">
                           {tier.discount_percentage || "Base"}
                         </td>
                       </tr>
@@ -336,7 +336,7 @@ export default component$(() => {
               </p>
               <p
                 class="text-xs mt-1"
-                style={{ color: "var(--color-t-muted, #8a8f98)" }}
+                style={{ color: "var(--color-t-text, #d0d6e0)" }}
               >
                 SKU {product.sku} has no available units and cannot be ordered
                 right now.
@@ -393,7 +393,7 @@ export default component$(() => {
               <button
                 type="button"
                 onClick$={addToCart}
-                class="flex-1 py-3 px-6 rounded-xl font-bold text-xs uppercase tracking-wider text-white shadow-xl transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-2"
+                class="flex-1 py-3 px-6 rounded-xl font-bold text-xs uppercase tracking-wider text-t-on-accent shadow-xl transition-all active:scale-95 cursor-pointer flex items-center justify-center gap-2"
                 style={{
                   backgroundColor: "var(--color-t-accent, #5e6ad2)",
                   boxShadow:
@@ -416,7 +416,10 @@ export default component$(() => {
             borderColor: "var(--color-t-border, rgba(255, 255, 255, 0.08))",
           }}
         >
-          <h2 class="text-lg font-bold text-white flex items-center gap-2">
+          <h2
+            class="text-lg font-bold flex items-center gap-2"
+            style={{ color: "var(--color-t-bright, #ffffff)" }}
+          >
             <span>Engineering Specifications</span>
             <span class="text-xs px-2 py-0.5 rounded bg-white/10 opacity-70 font-mono font-normal">
               Technical Profile
@@ -430,11 +433,11 @@ export default component$(() => {
               >
                 <div
                   class="text-[10px] uppercase"
-                  style={{ color: "var(--color-t-muted, #8a8f98)" }}
+                  style={{ color: "var(--color-t-text, #d0d6e0)" }}
                 >
                   {key}
                 </div>
-                <div class="text-white font-semibold mt-1 truncate">
+                <div class="text-t-bright font-semibold mt-1 truncate">
                   {value}
                 </div>
               </div>

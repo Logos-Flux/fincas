@@ -37,11 +37,11 @@ jobs:
             v[0-9]*) ;;
             *) echo "::error::publish builds release tags only (v*), got '$TAG'"; exit 1 ;;
           esac
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: refs/tags/${{ env.TAG }}
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Build
@@ -70,7 +70,7 @@ jobs:
           /tmp/smoke/bin/python -c "import golden_erp; print('golden_erp', golden_erp.__version__)"
       - name: Record the digests for the release notes
         run: sha256sum dist/* | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: dist
           path: dist/
@@ -86,7 +86,7 @@ jobs:
     permissions:
       id-token: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: dist
           path: dist/
@@ -101,15 +101,15 @@ jobs:
     name: R12 on the TestPyPI upload
     needs: [build, testpypi]
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45   # up to 20 min waiting for the TestPyPI index, then R12
     env:
       VERSION: ${{ needs.build.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: refs/tags/${{ inputs.tag || github.ref_name }}
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Install system runtime libraries
@@ -125,19 +125,24 @@ jobs:
         run: |
           bun install --frozen-lockfile
           bunx playwright install --with-deps chromium
-      # A new upload takes a few minutes to appear in the simple index.
+      # A new upload takes a few minutes to appear in the simple index, and
+      # TestPyPI serves that page with `cache-control: max-age=600`: a probe
+      # that fetches it before the upload is indexed can see the stale copy
+      # for 10 minutes. The v0.4.3 run waited exactly 10 minutes and failed
+      # (the release was there; a re-run passed). So: no pip HTTP cache, and
+      # a window well past one max-age.
       - name: Wait for fincas==${{ env.VERSION }} on TestPyPI
         run: |
-          for _ in $(seq 1 40); do
-            python -m pip download --quiet --no-deps --dest /tmp/probe \
+          for _ in $(seq 1 80); do
+            python -m pip download --quiet --no-cache-dir --no-deps --dest /tmp/probe \
               --only-binary :all: --index-url https://test.pypi.org/simple/ "fincas==$VERSION" && exit 0
             sleep 15
           done
-          echo "::error::fincas==$VERSION did not appear on TestPyPI within 10 minutes"; exit 1
+          echo "::error::fincas==$VERSION did not appear on TestPyPI within 20 minutes"; exit 1
       # R12 must test the very wheel the pypi job uploads. A re-run for the
       # same version rebuilds (wheels are not byte-reproducible) while
       # TestPyPI keeps its first upload (skip-existing), so compare digests.
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: dist
           path: dist/
@@ -169,7 +174,7 @@ jobs:
     permissions:
       id-token: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: dist
           path: dist/

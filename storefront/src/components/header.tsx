@@ -158,7 +158,7 @@ export const Header = component$(() => {
             <span class="hidden sm:inline">Cart</span>
             {totalCount > 0 && (
               <span
-                class="px-1.5 py-0.2 rounded-full text-[10px] font-bold text-white shadow-sm"
+                class="px-1.5 py-0.2 rounded-full text-[10px] font-bold text-t-on-accent shadow-sm"
                 style={{ backgroundColor: "var(--color-t-accent, #5e6ad2)" }}
               >
                 {totalCount}

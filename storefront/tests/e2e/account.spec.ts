@@ -143,12 +143,16 @@ async function mockPortal(page: Page, opts: { rejectToken?: boolean } = {}): Pro
 }
 
 /** axe after the skin has loaded and colour transitions have settled (as landing.spec.ts). */
-async function expectNoSeriousA11yViolations(page: Page, exclude?: string): Promise<void> {
-  await page.waitForFunction(
-    () =>
-      [...document.styleSheets].some((s) => s.href?.includes("/themes/") && s.cssRules.length > 0) &&
-      getComputedStyle(document.documentElement).getPropertyValue("--color-t-text").trim() !== "",
-  );
+async function expectNoSeriousA11yViolations(page: Page): Promise<void> {
+  await page.waitForFunction(() => {
+    const style = document.getElementById("theme-css") as HTMLStyleElement;
+    const rule = style.sheet?.cssRules[0];
+    return (
+      rule instanceof CSSImportRule &&
+      (rule.styleSheet?.cssRules.length ?? 0) > 0 &&
+      getComputedStyle(document.documentElement).getPropertyValue("--color-t-text").trim() !== ""
+    );
+  });
   await page.evaluate(() =>
     Promise.all(
       document
@@ -158,9 +162,9 @@ async function expectNoSeriousA11yViolations(page: Page, exclude?: string): Prom
     ),
   );
   // The Qwik dev server's click-to-source popup is a dev-only overlay.
-  const builder = new AxeBuilder({ page }).exclude("#qwik-inspector-info-popup");
-  if (exclude) builder.exclude(exclude);
-  const results = await builder.analyze();
+  const results = await new AxeBuilder({ page })
+    .exclude("#qwik-inspector-info-popup")
+    .analyze();
   const serious = results.violations.filter((v) => ["critical", "serious"].includes(v.impact || ""));
   expect(serious).toEqual([]);
 }
@@ -301,29 +305,26 @@ test("the account area fits a phone without horizontal scrolling", async ({ page
 });
 
 // The journey above runs in the default dark skin; repeat axe in a light skin
-// and a black-accent one (same picks as landing.spec.ts). The store footer is
-// excluded here: its hard-coded emerald "Headless Engine Online" pill and
-// 60%-opacity text fail contrast in light skins on every store page — an
-// existing footer issue, not part of the account area.
+// and a black-accent one (same picks as landing.spec.ts), including the footer.
 for (const theme of ["workflow-database", "design-tool"]) {
   test(`account pages have no serious a11y violations in ${theme}`, async ({ page }) => {
     await page.addInitScript((id) => localStorage.setItem("golden_theme", id), theme);
     await mockPortal(page);
     await page.goto("/account/login/?next=%2Faccount%2F");
-    await expect(page.locator("#theme-css")).toHaveAttribute("href", `/themes/${theme}.css`);
-    await expectNoSeriousA11yViolations(page, "footer");
+    await expect(page.locator("#theme-css")).toHaveAttribute("data-theme", theme);
+    await expectNoSeriousA11yViolations(page);
 
     await signIn(page);
     await expect(page.getByRole("heading", { name: "Welcome back, Dana" })).toBeVisible();
     await expect(page.getByRole("list", { name: "Account totals" })).toBeVisible();
-    await expectNoSeriousA11yViolations(page, "footer");
+    await expectNoSeriousA11yViolations(page);
 
     await page.getByRole("link", { name: "View your orders →" }).click();
     await expect(page.locator("tbody tr")).toHaveCount(2);
-    await expectNoSeriousA11yViolations(page, "footer");
+    await expectNoSeriousA11yViolations(page);
 
     await page.getByRole("link", { name: "SO-10042" }).click();
     await expect(page.getByRole("heading", { name: "Order SO-10042" })).toBeVisible();
-    await expectNoSeriousA11yViolations(page, "footer");
+    await expectNoSeriousA11yViolations(page);
   });
 }

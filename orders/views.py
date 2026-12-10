@@ -56,6 +56,19 @@ from .serializers import (
 GUEST_FIELD_MAX_CHARS = 1000
 
 
+def _only_intent_taken(err):
+    """True when a ValidationError is the intent's unique check and nothing else."""
+    detail = err.detail
+    if not isinstance(detail, dict) or set(detail) != {"stripe_payment_intent_id"}:
+        return False
+    errors = detail["stripe_payment_intent_id"]
+    return (
+        isinstance(errors, list)
+        and bool(errors)
+        and all(getattr(e, "code", None) == "unique" for e in errors)
+    )
+
+
 class QuoteViewSet(CompanyScopedViewSet):
     queryset = Quote.objects.select_related(
         "customer", "company", "engagement__stage", "engagement__next_task",
@@ -315,7 +328,8 @@ class OrderViewSet(CompanyScopedViewSet):
         intent, usually without an Idempotency-Key. ``uniq_order_stripe_pi``
         guarantees one order per intent; the loser gets the winner's order
         with 200, whether the winner committed before the loser started (the
-        lookup below) or while it was inserting (the IntegrityError). The
+        lookup below), between that lookup and validation (the serializer's
+        unique check) or while it was inserting (the IntegrityError). The
         lookup is the fail-closed company-scoped queryset, so another
         company's order is never returned and its conflict still raises.
         The existing order is returned as-is; the rest of the body is not
@@ -333,6 +347,15 @@ class OrderViewSet(CompanyScopedViewSet):
             # the Idempotency-Key block's atomic).
             with transaction.atomic():
                 return super().create(request, *args, **kwargs)
+        except DRFValidationError as err:
+            # The winner committed after the lookup above but before this
+            # request's validation: the serializer's own unique check on the
+            # intent refuses it. Replay only when that is the whole error.
+            taken = intent_id and _only_intent_taken(err)
+            existing = self._order_for_intent(intent_id) if taken else None
+            if existing is None:
+                raise
+            return Response(self._replay(existing), status=http_status.HTTP_200_OK)
         except IntegrityError as err:
             message = str(err)
             on_intent_index = (

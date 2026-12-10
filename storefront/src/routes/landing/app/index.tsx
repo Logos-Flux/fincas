@@ -207,7 +207,7 @@ export default component$(() => {
 
   const onTabKey = $((e: KeyboardEvent) => {
     const idx = FEATURES.findIndex((f) => f.id === active.value);
-    let next = idx;
+    let next: number;
     if (e.key === "ArrowDown" || e.key === "ArrowRight")
       next = (idx + 1) % FEATURES.length;
     else if (e.key === "ArrowUp" || e.key === "ArrowLeft")

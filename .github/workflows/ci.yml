@@ -51,10 +51,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: "pip"
@@ -149,7 +149,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Point DATABASE_URL at the service's host port
         run: |
@@ -157,7 +157,7 @@ jobs:
           echo "DATABASE_URL=postgres://golden:golden_secret@localhost:${{ job.services.postgres.ports['5432'] }}/golden_erp" >> "$GITHUB_ENV"
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: "pip"
@@ -210,8 +210,9 @@ jobs:
       # migrate with HEAD. A fresh database never reaches the data migrations'
       # row-dependent paths (e.g. communications.0003 with EmailLog rows), so
       # the step above cannot catch a data migration that uses live models.
-      # PREVIOUS_TAGS: the previous release (v0.4.1, what the downstream
-      # runs), the
+      # PREVIOUS_TAGS: the latest patch of the previous minor release, which
+      # is also what the downstream runs (v0.4.8, cut from release/0.4.8, so
+      # not an ancestor of main), the ones it ran before (v0.4.4, v0.4.1), the
       # candidate that still exercises communications.0003's row path on
       # upgrade (v0.4.0-rc.1) and the oldest release a downstream still
       # upgrades from in one jump (v0.3.0-rc.1). Move them forward deliberately
@@ -223,7 +224,7 @@ jobs:
       # when every tag ran (on the dev repo, always).
       - name: Upgrade path from the previous releases
         env:
-          PREVIOUS_TAGS: v0.3.0-rc.1 v0.4.0-rc.1 v0.4.1
+          PREVIOUS_TAGS: v0.3.0-rc.1 v0.4.0-rc.1 v0.4.1 v0.4.4 v0.4.8
           PGPASSWORD: golden_secret
         run: |
           # The default shell has no pipefail: without it a failing
@@ -265,12 +266,12 @@ jobs:
     steps:
       # Full history: release_notes refuses a shallow clone (exit 2).
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: "pip"
@@ -338,14 +339,14 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # config.settings.test switches to Postgres only when this is set.
       - name: Point TEST_DATABASE_URL at the service's host port
         run: echo "TEST_DATABASE_URL=postgres://golden:golden_secret@localhost:${{ job.services.postgres.ports['5432'] }}/golden_erp" >> "$GITHUB_ENV"
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: "pip"
@@ -377,10 +378,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - name: Validate development compose configuration
         run: docker compose config
@@ -400,10 +401,10 @@ jobs:
     runs-on: ${{ vars.CI_RUNS_ON && fromJSON(vars.CI_RUNS_ON) || 'ubuntu-latest' }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: "pip"
@@ -434,7 +435,7 @@ jobs:
     runs-on: ${{ vars.CI_RUNS_ON && fromJSON(vars.CI_RUNS_ON) || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: bash scripts/release/public_tree.sh --check
 
   secret-scan:
@@ -447,10 +448,10 @@ jobs:
       contents: read
       pull-requests: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: gitleaks/gitleaks-action@v2
+      - uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # The action's SARIF artifact upload assumes the work dir sits under
@@ -463,7 +464,7 @@ jobs:
     name: Storefront Lint, Types & Tests
     runs-on: ${{ vars.CI_RUNS_ON && fromJSON(vars.CI_RUNS_ON) || 'ubuntu-latest' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
@@ -475,8 +476,6 @@ jobs:
       # never in the served bundle, and have no in-range fix:
       #   GHSA-rj75-hqrm-r3gf  postcss-selector-parser 6.0.10, pinned exactly by
       #                        @tailwindcss/typography (moderate, CSS build CPU)
-      #   GHSA-vfj7-8cjw-p6xm  braces 3.0.3 via typescript-eslint > fast-glob
-      #                        (high, lint-time; no fixed release exists)
       #   GHSA-f88m-g3jw-g9cj  sharp 0.34 via @builder.io/qwik-city >
       #   GHSA-rgj7-g3m4-5g8c  vite-imagetools 9 (high, libvips/libheif/librsvg
       #   GHSA-wq5f-xc86-pv6w  on repo-owned images at build; fix needs vite 8)
@@ -484,28 +483,14 @@ jobs:
       #                        (high, DoS on oversized constrained collections; the
       #                        storefront has no zod$/zod import and ships a static
       #                        build, so zod never runs; fix needs zod 4 via qwik-city)
-      #   GHSA-g3hv-75wg-m249  minimatch 3/9/10 via eslint, typescript-eslint,
-      #                        eslint-plugin-qwik and vite > stylus > glob (moderate,
-      #                        DoS on an attacker-supplied glob pattern; only our own
-      #                        lint/build globs reach it; fixed only in 11.0.1, out of
-      #                        every range; published 2026-10-30)
-      #   GHSA-fc5q-39xc-vjpf  picomatch <=4.0.7 via vite/vitest > tinyglobby > fdir,
-      #                        sass > @parcel/watcher, vite-imagetools >
-      #                        @rollup/pluginutils and typescript-eslint (high,
-      #                        ReDoS on an attacker-supplied extglob; only our own
-      #                        build/lint globs reach it; 4.0.7 is the latest
-      #                        release, so no fix exists; published 2026-11-17)
       # Drop an id as soon as a qwik-city or typography release unpins it.
       - run: >-
           bun audit
           --ignore=GHSA-rj75-hqrm-r3gf
-          --ignore=GHSA-vfj7-8cjw-p6xm
           --ignore=GHSA-f88m-g3jw-g9cj
           --ignore=GHSA-rgj7-g3m4-5g8c
           --ignore=GHSA-wq5f-xc86-pv6w
           --ignore=GHSA-mrhx-c7xc-m3w5
-          --ignore=GHSA-g3hv-75wg-m249
-          --ignore=GHSA-fc5q-39xc-vjpf
         working-directory: storefront
       - run: bun run lint
         working-directory: storefront

@@ -111,11 +111,14 @@ jobs:
           coverage report --fail-under=40
 
       # Blocking since F-050: the pins in requirements/base.txt carry security
-      # floors (PyJWT 2.15, pypdf 6.19, urllib3 2.8). A new advisory fails the
+      # floors (PyJWT 2.15, pypdf 7.2, urllib3 2.8). A new advisory fails the
       # build; raise the floor (and pyproject.toml) rather than re-adding
       # continue-on-error.
       - name: Audit Python dependencies for CVEs
-        run: python -m pip_audit --desc
+        # CVE-2026-137940 (F-096): Pillow ImageMath INT32_MIN / -1 crash. No fixed
+        # Pillow exists yet (13.0.0 is the newest) and nothing here calls ImageMath.
+        # Remove the ignore and raise the Pillow floor when a fixed release ships.
+        run: python -m pip_audit --desc --ignore-vuln CVE-2026-137940
 
       - name: Verify demo database migration & seed command
         run: |
@@ -474,8 +477,6 @@ jobs:
       # runtime dependency (@supabase/supabase-js) plus vite (staging runs
       # `vite preview`) are clean. The ignored ids are build/lint-time only,
       # never in the served bundle, and have no in-range fix:
-      #   GHSA-rj75-hqrm-r3gf  postcss-selector-parser 6.0.10, pinned exactly by
-      #                        @tailwindcss/typography (moderate, CSS build CPU)
       #   GHSA-f88m-g3jw-g9cj  sharp 0.34 via @builder.io/qwik-city >
       #   GHSA-rgj7-g3m4-5g8c  vite-imagetools 9 (high, libvips/libheif/librsvg
       #   GHSA-wq5f-xc86-pv6w  on repo-owned images at build; fix needs vite 8)
@@ -483,10 +484,14 @@ jobs:
       #                        (high, DoS on oversized constrained collections; the
       #                        storefront has no zod$/zod import and ships a static
       #                        build, so zod never runs; fix needs zod 4 via qwik-city)
-      # Drop an id as soon as a qwik-city or typography release unpins it.
+      # Drop an id as soon as a qwik-city release unpins it.
+      # Two more exact pins are lifted by `overrides` in storefront/package.json
+      # instead of being ignored here, because a fixed version exists:
+      # postcss-selector-parser 6.1.6 (@tailwindcss/typography pins 6.0.10) and
+      # domutils 4.1.2 (css-select 5 under svgo 3 asks for ^3, which has no fix).
+      # Drop an override once typography / qwik-city's svgo move past the pin.
       - run: >-
           bun audit
-          --ignore=GHSA-rj75-hqrm-r3gf
           --ignore=GHSA-f88m-g3jw-g9cj
           --ignore=GHSA-rgj7-g3m4-5g8c
           --ignore=GHSA-wq5f-xc86-pv6w

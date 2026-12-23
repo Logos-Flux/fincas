@@ -11,14 +11,14 @@ weasyprint>=70.0,<71
 openpyxl>=3.1,<4
 easypost>=10.8,<11
 # Floors below the natural range are security fixes (F-050, pip-audit):
-# PyJWT 2.15 (PYSEC-2026-4140..4152, -4183), pypdf 6.19 (PYSEC-2026-4154..4160),
+# PyJWT 2.15 (PYSEC-2026-4140..4152, -4183), pypdf 7.2 (PYSEC-2026-4154..4160, CVE-2026-150312),
 # urllib3 2.8 (PYSEC-2026-4175..4177; transitive via requests and botocore, so
 # it needs its own line or a stale environment keeps the vulnerable version).
 PyJWT>=2.15,<3
 cryptography>=50.0,<51
 httpx>=0.28,<1
 boto3>=1.43,<2
-pypdf>=6.19,<7
+pypdf>=7.2,<8
 urllib3>=2.8,<3
 psycopg2-binary>=2.9,<3
 redis>=5.0,<6

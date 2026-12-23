@@ -7,6 +7,35 @@ All notable changes to Fincas are listed here. The format follows
 [docs/releases/](docs/releases/): what to do before upgrading, behavior
 changes, known limitations and the migration list.
 
+## 0.5.1
+
+A security release: dependency changes only, no Fincas code changed. No
+migrations and no new settings or secrets. **Re-lock your requirements when
+upgrading**: a project that pins pypdf itself must move that pin to 7.2 or
+later. Full notes: [docs/releases/v0.5.1.md](docs/releases/v0.5.1.md).
+
+### Security
+
+- **pypdf 7.2 or later is now required** (`pypdf>=7.2,<8`; was `>=6.19,<7`).
+  CVE-2026-150312 (GHSA-vxwm-8m4v-3m2w), memory exhaustion on a crafted PDF,
+  is fixed only in pypdf 7.2.0 and later, and 0.5.0 capped pypdf below 7.
+  Fincas reads PDFs with pypdf only in the `auto_match_docs` command; that
+  code needed no change (#291).
+- Storefront build: `domutils` is held at 4.1.2 and `postcss-selector-parser`
+  at 6.1.6 by overrides, the fixed versions for advisories published on
+  2026-12-23 (GHSA-67xj-gfww-g738 and GHSA-rj75-hqrm-r3gf among them), and
+  the transitive `semver` moves to 7.8.6 (GHSA-rfgr-cjwv-66j6). They are
+  build-time dependencies; nothing in the Python package changes (#288,
+  #291).
+- Not fixed: CVE-2026-137940 (Pillow `ImageMath`) has no fixed Pillow
+  release yet. Nothing in Fincas calls `ImageMath` (#288).
+
+### Changed
+
+- The storefront moves to Qwik and Qwik City 1.20.5 and
+  `@supabase/supabase-js` 2.120.1, with patch updates to its lint and test
+  toolchain (#286, #289).
+
 ## 0.5.0
 
 The first release from `main` since 0.4.3: **Django 6.1** and the other Python

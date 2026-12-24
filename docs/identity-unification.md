@@ -322,12 +322,30 @@ admin lists keys read-only with a revoke action.
     `orders.send_order_confirmation`. This is the one listed action that sends
     mail, and the permission exists only for it, so a role sends mail only
     when it is granted that by name.
+  - an invoice's `record-payment`: `orders.view_salesinvoice`,
+    `payments.view_payment` and `payments.record_payment`; a payment's
+    `refund`: `payments.view_payment` and `payments.refund_payment`. Both
+    post to the ledger, and each permission exists only for its action, so
+    a role books money only when it is granted that by name.
+  - an invoice's and a quote's `send-email`: `orders.view_salesinvoice` and
+    `orders.send_invoice_email`; `orders.view_quote` and
+    `orders.send_quote_email`. They send mail, so each has its own
+    permission, as `send-confirmation` does.
+
+  - a purchase order's `receive` needs `purchasing.receive_purchaseorder`
+    (with `view_purchaseorder` and `view_poreceipt`). It moves stock and
+    posts to the ledger, so `change_purchaseorder` and `add_poreceipt` do
+    not reach it.
+  - an engagement's `win` and `lose` need `crm.close_engagement` (with
+    `change_engagement`). Deciding an outcome is not an edit, so a role that
+    may move stages does not also close deals.
 
   They need a pinned company like any write, and the storefront never
   reaches one. An action whose effect no model permission describes is not
-  listed and stays refused: a purchase order's
-  `receive` (stock and the ledger), an engagement's `win` / `lose` / `reopen`, the CRM task actions,
-  fiscal-period `close`/`reopen`, a webhook `ping`. A read-only (GET)
+  listed and stays refused: an engagement's `reopen` (it needs a signed-in
+  person), fiscal-period `close`/`reopen`, a webhook `ping`. A task's
+  `complete`, `cancel` and `reopen` are edits of the task and need
+  `crm.change_task`, as rescheduling and reassigning by PATCH already did. A read-only (GET)
   `@action` is a safe request and needs `view_<model>`, as before.
   `core/tests/test_service_action_contract.py` fails when a viewset's list
   and the matrix's copy (`CONTRACT_ACTIONS`) disagree, or when a listed

@@ -46,11 +46,13 @@ class PurchaseOrderViewSet(CompanyScopedViewSet):
     ordering_fields = ["po_date", "grand_total"]
     # What each @action means for a service account's contract
     # (core.service_accounts.action_permissions). Unlisted actions stay refused.
-    # receive is not listed: it moves stock and posts to the ledger.
     service_action_perms = {
         "transition": "change",
         "recalculate": "change",
         "duplicate": ("view", "add"),
+        # Moves stock and posts to the ledger, so it has a permission of its
+        # own; it answers with the receipt.
+        "receive": ("view", "purchasing.receive_purchaseorder", "purchasing.view_poreceipt"),
     }
 
     def get_serializer_class(self):
@@ -86,13 +88,28 @@ class PurchaseOrderViewSet(CompanyScopedViewSet):
              "tracking_number": "", "close_when_complete": false,
              "idempotency_key": "<caller's key>" (optional)}
 
-        Answers 201 with the receipt; a refusal is 400 with the reason.
+        Answers 201 with the receipt, or 200 with the receipt already
+        recorded when the idempotency key was seen before (``replayed`` is
+        true and nothing changed); a refusal is 400 with the reason. A key
+        (a service account, or the legacy shared key) may not receive
+        against a purchase order that was never sent to the supplier.
         """
+        import uuid
+
+        from core.service_accounts import is_service_account, legacy_api_username
         from inventory.models import Warehouse
 
         from .services import ReceiptRefused, receive_purchase_order
 
         po = self.get_object()
+        machine = is_service_account(request.user) or (
+            request.user.get_username() == (legacy_api_username() or object())
+        )
+        if machine and po.status in (PurchaseOrder.Status.DRAFT, PurchaseOrder.Status.PENDING_APPROVAL):
+            raise DRFValidationError({"lines": [
+                f"{po.po_number} is {po.get_status_display().lower()}: it has not been sent to the "
+                "supplier, so nothing is received against it here."
+            ]})
         body = request.data if isinstance(request.data, dict) else {}
         lines = body.get("lines") or []
         if not isinstance(lines, list):
@@ -102,12 +119,23 @@ class PurchaseOrderViewSet(CompanyScopedViewSet):
             if not isinstance(item, dict) or "po_line_item" not in item:
                 raise DRFValidationError({"lines": ["Each line needs po_line_item and quantity_received."]})
             try:
-                quantities.append((str(item["po_line_item"]), Decimal(str(item.get("quantity_received", 0)))))
+                quantity = Decimal(str(item.get("quantity_received", 0)))
             except (InvalidOperation, ValueError):
                 raise DRFValidationError({"lines": ["quantity_received must be a number."]})
+            if not quantity.is_finite() or abs(quantity) >= Decimal("1e12"):
+                raise DRFValidationError({"lines": ["quantity_received is not a quantity."]})
+            quantities.append((str(item["po_line_item"]), quantity))
         warehouse = None
         if body.get("warehouse"):
-            warehouse = Warehouse.objects.filter(pk=body["warehouse"]).first()
+            try:
+                warehouse_id = uuid.UUID(str(body["warehouse"]))
+            except ValueError:
+                raise DRFValidationError({"warehouse": ["Unknown warehouse."]})
+            # The caller's own company only: another company's warehouse is
+            # as unknown as one that does not exist.
+            warehouse = scope_to_company(Warehouse.objects.all(), request).filter(
+                pk=warehouse_id, company_id=po.company_id,
+            ).first()
             if warehouse is None:
                 raise DRFValidationError({"warehouse": ["Unknown warehouse."]})
         try:
@@ -123,7 +151,11 @@ class PurchaseOrderViewSet(CompanyScopedViewSet):
             raise DRFValidationError({"lines": [str(exc)]})
         except DjangoValidationError as exc:
             raise DRFValidationError({"detail": exc.messages})
-        return Response(POReceiptSerializer(receipt).data, status=http_status.HTTP_201_CREATED)
+        replayed = bool(getattr(receipt, "replayed", False))
+        return Response(
+            {**POReceiptSerializer(receipt).data, "replayed": replayed},
+            status=http_status.HTTP_200_OK if replayed else http_status.HTTP_201_CREATED,
+        )
 
     @action(detail=True, methods=["post"], url_path="transition")
     def transition(self, request, pk=None):

@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from rest_framework import serializers
 
 from .models import Payment
@@ -17,3 +19,11 @@ class PaymentDetailSerializer(serializers.ModelSerializer):
         model = Payment
         fields = "__all__"
         read_only_fields = ["id", "created_at", "updated_at"]
+
+
+class RefundSerializer(serializers.Serializer):
+    """Body of POST payments/<id>/refund/."""
+
+    amount = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal("0.01"))
+    reason = serializers.CharField(max_length=255)
+    idempotency_key = serializers.CharField(max_length=64, required=False, allow_blank=True, default="")

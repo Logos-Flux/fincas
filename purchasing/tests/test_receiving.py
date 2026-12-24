@@ -243,11 +243,53 @@ class ReceiveApiTests(ReceivingBase):
             "lines": [{"po_line_item": str(self.line_act.pk), "quantity_received": "4"}],
             "idempotency_key": "api-1",
         }, format="json")
-        self.assertEqual(again.status_code, 201)
+        self.assertEqual((again.status_code, again.json()["replayed"]), (200, True))
         self.assertEqual(again.json()["id"], response.json()["id"])
+        self.assertEqual(self.on_hand(self.act), Decimal("4"))
         self.assertEqual(POReceipt.objects.count(), 1)
         refused = api.post(url, {
             "lines": [{"po_line_item": str(self.line_act.pk), "quantity_received": "100"}],
         }, format="json")
         self.assertEqual(refused.status_code, 400)
         self.assertIn("still to come", " ".join(refused.json()["lines"]))
+
+    def test_bad_input_is_a_400_and_a_foreign_warehouse_is_unknown(self):
+        other = Company.objects.create(name="Other Co")
+        theirs = Warehouse.objects.create(warehouse_code="WH-THEIRS", name="Theirs", company=other)
+        api = APIClient()
+        api.force_authenticate(user=self.user)
+        url = f"/api/v1/purchasing/purchase-orders/{self.po.pk}/receive/"
+        line = str(self.line_act.pk)
+        bodies = [
+            {"lines": [{"po_line_item": line, "quantity_received": "1"}], "warehouse": "nope"},
+            {"lines": [{"po_line_item": line, "quantity_received": "1"}], "warehouse": ["x"]},
+            {"lines": [{"po_line_item": line, "quantity_received": "1"}], "warehouse": str(theirs.pk)},
+            {"lines": [{"po_line_item": line, "quantity_received": "NaN"}]},
+            {"lines": [{"po_line_item": line, "quantity_received": "Infinity"}]},
+            {"lines": [{"po_line_item": line, "quantity_received": "1e30"}]},
+        ]
+        for body in bodies:
+            with self.subTest(body=body):
+                response = api.post(url, body, format="json")
+                self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual(
+            api.post(url, bodies[2], format="json").json(), {"warehouse": ["Unknown warehouse."]})
+        self.assertEqual(self.on_hand(self.act), Decimal("0"))
+        self.assertEqual(POReceipt.objects.count(), 0)
+
+    def test_a_retry_that_waited_on_the_lock_finds_the_first_receipt(self):
+        """The key is checked again under the PO lock: the first look can
+        miss a receipt another request is in the middle of writing."""
+        from unittest import mock
+
+        first = receive_purchase_order(self.po, {self.line_act: 4}, idempotency_key="race-1")
+        real_filter = POReceipt.objects.select_for_update
+
+        def blind(*args, **kwargs):  # the early look sees nothing, as mid-flight
+            return real_filter(*args, **kwargs).none()
+
+        with mock.patch.object(POReceipt.objects, "select_for_update", blind):
+            again = receive_purchase_order(self.po, {self.line_act: 4}, idempotency_key="race-1")
+        self.assertEqual(again.pk, first.pk)
+        self.assertTrue(again.replayed)
+        self.assertEqual((POReceipt.objects.count(), self.on_hand(self.act)), (1, Decimal("4")))

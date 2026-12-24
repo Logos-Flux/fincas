@@ -7,6 +7,112 @@ All notable changes to Fincas are listed here. The format follows
 [docs/releases/](docs/releases/): what to do before upgrading, behavior
 changes, known limitations and the migration list.
 
+## Unreleased
+
+## 0.6.0
+
+The assistant and the API can now record payments and refunds, email an
+invoice or a quote, receive goods against a purchase order, mark a deal won
+or lost, work tasks and log conversations. Four migrations (three add
+permissions only; the fourth also replaces an index on payments); no new
+settings or secrets. **A chat role built with `staff_chat_role()` gains
+permissions at the next `sync_roles`**: read "On upgrade" below before
+deploying. The `addons` and `erp_assist` import aliases, announced for
+removal in this release, stay through 0.6.x and are removed in 0.7.0. Full
+notes: [docs/releases/v0.6.0.md](docs/releases/v0.6.0.md).
+
+### Added
+
+- **Record a payment and a refund through the API and the assistant.**
+  `POST /api/v1/orders/sales-invoices/<id>/record-payment/` and
+  `POST /api/v1/payments/payments/<id>/refund/` are the API side of the
+  invoice page's "Record payment" and "Refund", through the same services
+  (balance check, fiscal-period check, ledger posting, invoice and order
+  settled). Both take an idempotency key; a retry answers 200 with the row
+  already recorded. Each has a permission of its own,
+  `payments.record_payment` and `payments.refund_payment` (migration
+  `payments.0004`): a service role must be given them, and holding
+  `add_payment` or `change_salesinvoice` is not enough. Staff are not
+  affected. The assistant gains `record_invoice_payment`, `refund_payment`,
+  `list_payments` and `get_payment`; the two that write need `confirm=True`.
+  Until now a check could only be booked on the screen.
+
+- **Receive goods and close a deal through the assistant.** Two actions that
+  were closed to every service account now open to a role that is granted
+  a permission made for each (migrations `purchasing.0003`, `crm.0021`):
+  `POST .../purchase-orders/<id>/receive/` needs
+  `purchasing.receive_purchaseorder` (it moves stock and posts to the
+  ledger, so `change_purchaseorder` and `add_poreceipt` do not reach it),
+  and an engagement's `win` / `lose` need `crm.close_engagement`. `reopen`
+  still needs a signed-in person. Staff are not affected. The assistant
+  gains `receive_purchase_order` (per-line quantities through the receiving
+  service; a retried call finds its receipt instead of receiving twice),
+  `win_engagement` and `lose_engagement`, all needing `confirm=True`.
+  `receive_purchase_order` previews the PO and its lines first, and a key
+  may not receive against a purchase order still in draft or waiting for
+  approval. `create_receipt` is unchanged and now says plainly that it
+  records a bare header: no lines, no stock.
+  **On upgrade:** a deployment that builds its chat role with
+  `staff_chat_role()` gains `purchasing.receive_purchaseorder` and
+  `crm.close_engagement` (and the payment and send permissions above) at the
+  next `sync_roles`. To keep the assistant from any of them, name them in
+  `staff_chat_role(without=[...])`.
+  The receive endpoint now answers 200 with `"replayed": true`, not 201,
+  when the idempotency key was already used.
+
+- **Work tasks and log conversations through the assistant.** `list_tasks`,
+  `complete_task`, `cancel_task`, `reschedule_task` and `log_communication`.
+  A task's `complete`, `cancel` and `reopen` actions were closed to service
+  accounts and now need `crm.change_task` (they are edits of the task, as
+  rescheduling by PATCH already was). `log_communication` records a call,
+  a meeting, a note or a message someone sent themselves on a deal or a
+  contact; it sends nothing. The four that write need `confirm=True`.
+  **On upgrade:** a chat role built with `staff_chat_role()` gains
+  `crm.change_task` and `communications.add_communication` at the next
+  `sync_roles` (`change_task` also reaches the task `reopen` action and
+  reassigning by PATCH); name them in `without=[...]` to withhold them.
+
+- **Email an invoice or a quote through the API and the assistant.**
+  `POST /api/v1/orders/sales-invoices/<id>/send-email/` and
+  `POST /api/v1/orders/quotes/<id>/send-email/` are the API side of the
+  "Email" button on both pages, through the same services (PDF attached,
+  logged; a draft invoice is issued by its first send). A document already
+  sent answers `already_sent` and sends nothing unless the body says
+  `resend`. A key (a service account, or the legacy shared key) sends only
+  to an address on file for the customer; staff may type any address, as on
+  the screen, and a contact counts only when it belongs to the document's
+  customer. A quote waiting for approval, or flagged `requires_approval`
+  and not yet approved, is refused (a check on this action, not an approval
+  workflow: the status transition is still open to whoever may edit quotes).
+  A draft invoice in a company with no invoice posting rule answers 409
+  `no_posting_rule` before anything is sent. Each has its own
+  permission, `orders.send_invoice_email` and `orders.send_quote_email`
+  (migration `orders.0011`). The assistant gains `send_invoice_email` and
+  `send_quote_email`, both needing `confirm=True`.
+
+### Fixed
+
+- Two payments recorded by hand may carry the same reference. The
+  one-row-per-gateway-transaction constraint also covered typed check
+  numbers, so the second customer whose check was number 1042 got a server
+  error on the invoice page. Gateway payments keep the constraint.
+- A retried "record payment" or "refund" that arrives while the first
+  attempt is still running no longer records twice: the idempotency key is
+  checked again once the invoice (or the payment) is locked.
+- Receiving against a purchase order: a retry that arrived while the first
+  attempt was still running could record the delivery twice (the
+  idempotency key is now checked again once the order is locked); a
+  warehouse id that was not a UUID, or a quantity of `NaN`, `Infinity` or
+  `1e30`, was a server error and is now a 400; and another company's
+  warehouse id is answered "Unknown warehouse", as a made-up one is.
+- Emailing a draft invoice from the invoice page in a company with no
+  sales-invoice posting rule sent the email and then failed, so the customer
+  had the invoice and the ERP had no record of it. The rule is now checked
+  before anything goes out.
+- An invoice's `paid_date` is the date of the payment that paid it off, not
+  the day the payment was typed in. A check recorded in December for an
+  August deposit had stamped the invoice paid in December.
+
 ## 0.5.1
 
 A security release: dependency changes only, no Fincas code changed. No

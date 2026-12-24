@@ -337,6 +337,11 @@ class SendInvoiceEmailView(LoginRequiredMixin, View):
             once.release(request, "send_invoice", invoice)
             messages.error(request, f"Not sent: {' '.join(exc.messages)}")
             return redirect(back)
+        except PostingError as exc:
+            # No posting rule for invoices: also checked before the send.
+            once.release(request, "send_invoice", invoice)
+            messages.error(request, f"Not sent: {exc}")
+            return redirect(back)
         if log and log.status == "sent":
             messages.success(request, f"Invoice {invoice.invoice_number} sent to {recipient}")
         elif log:

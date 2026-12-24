@@ -1,7 +1,7 @@
 """Deprecated alias: the assistant tool library moved into the MCP server add-on.
 
-REMOVE IN v0.6.0. ``erp_assist`` is now
-``golden_erp.addons.mcp_server.tools``. This package exists through the 0.5.x
+REMOVE IN v0.7.0. ``erp_assist`` is now
+``golden_erp.addons.mcp_server.tools``. This package exists through the 0.5.x and 0.6.x
 releases so that code written against the old name
 (``from erp_assist.core import orders``, ``from erp_assist import mcp_adapter``)
 keeps working while it is updated.
@@ -33,7 +33,7 @@ NEW = "golden_erp.addons.mcp_server.tools"
 
 warnings.warn(
     "The top-level 'erp_assist' package is deprecated and will be removed in "
-    "v0.6.0; import 'golden_erp.addons.mcp_server.tools' instead.",
+    "v0.7.0; import 'golden_erp.addons.mcp_server.tools' instead.",
     DeprecationWarning,
     stacklevel=2,
 )

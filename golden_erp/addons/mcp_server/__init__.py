@@ -22,7 +22,7 @@ Settings:
   open at once (default 32).
 
 The assistant tool library is ``golden_erp.addons.mcp_server.tools`` (it was the
-top-level ``erp_assist``, which still imports until v0.6.0).
+top-level ``erp_assist``, which still imports until v0.7.0).
 
 Core does not import this package; the one exception is the staff chat's
 in-process tool path, inside a function, for one more release. The ``mcp``

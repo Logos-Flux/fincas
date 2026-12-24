@@ -102,7 +102,8 @@ def receive_purchase_order(
     raises ``ValidationError`` before anything is written.
 
     ``idempotency_key`` names the attempt (the form's ``_once`` token; API
-    callers send their own): a retry returns the original receipt.
+    callers send their own): a retry returns the original receipt, marked
+    ``replayed = True``, and changes nothing (not even ``close_when_complete``).
     """
     if hasattr(quantities, "items"):
         quantities = list(quantities.items())
@@ -125,10 +126,21 @@ def receive_purchase_order(
                 .first()
             )
             if existing is not None:
+                existing.replayed = True
                 return existing
         # Lock the row alone: warehouse and company are nullable FKs, and
         # Postgres refuses FOR UPDATE on the nullable side of an outer join.
         po = PurchaseOrder.objects.select_for_update().get(pk=po.pk)
+        if idempotency_key:
+            # Again, now that the PO is ours: a retry that arrived while the
+            # first attempt was still running found no row above (an empty
+            # SELECT ... FOR UPDATE locks nothing) and waited here.
+            existing = POReceipt.objects.filter(
+                purchase_order=po, metadata__idempotency_key=idempotency_key
+            ).first()
+            if existing is not None:
+                existing.replayed = True
+                return existing
         if po.status not in RECEIVABLE_STATUSES:
             raise ReceiptRefused(f"{po.po_number} is {po.get_status_display().lower()}; nothing can be received against it.")
         lines = {str(line.pk): line for line in po.line_items.select_for_update().select_related("variant")}

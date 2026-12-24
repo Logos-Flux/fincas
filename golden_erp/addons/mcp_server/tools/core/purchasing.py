@@ -545,6 +545,121 @@ async def list_receipts(
     return await client.list(RECEIPTS_URL, params=params, max_items=limit)
 
 
+async def receive_purchase_order(
+    client: ERPClient,
+    purchase_order_id: str,
+    *,
+    lines: list[dict[str, Any]],
+    warehouse: str | None = None,
+    notes: str | None = None,
+    carrier: str | None = None,
+    tracking_number: str | None = None,
+    close_when_complete: bool = False,
+    idempotency_key: str | None = None,
+    confirm: bool = False,
+) -> dict[str, Any]:
+    """Receive goods against a purchase order.
+
+    Calls POST /api/v1/purchasing/purchase-orders/{id}/receive/, the API side
+    of the back office's "Receive": one posted receipt with its lines, the
+    PO lines' received quantities, stock in the warehouse and the ledger
+    entry. ``lines`` is ``[{"po_line_item": "<uuid>", "quantity_received": 4}]``.
+
+    Without ``confirm=True`` nothing is written: the purchase order is read
+    and a preview of what would be received comes back.
+    """
+    import hashlib
+    import json
+    from decimal import Decimal, InvalidOperation
+
+    if not isinstance(lines, list) or not lines:
+        raise ERPValidationError(
+            'lines is required: [{"po_line_item": "<PO line UUID>", "quantity_received": 4}].'
+        )
+    thousandth = Decimal("0.001")
+    cleaned: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for item in lines:
+        if not isinstance(item, dict) or not item.get("po_line_item"):
+            raise ERPValidationError("Each line needs po_line_item (the PO line's UUID) and quantity_received.")
+        line_id = str(item["po_line_item"]).strip().lower()
+        if line_id in seen:
+            raise ERPValidationError(f"PO line {line_id} is listed twice; give each line once.")
+        seen.add(line_id)
+        try:
+            quantity = Decimal(str(item.get("quantity_received")))
+        except (InvalidOperation, ValueError):
+            raise ERPValidationError(f"quantity_received must be a number, not {item.get('quantity_received')!r}.")
+        if not quantity.is_finite() or quantity <= 0 or quantity >= Decimal("1e12"):
+            raise ERPValidationError("quantity_received must be more than zero; leave out a line that did not arrive.")
+        # The ERP keeps thousandths: 4, "4.0" and "4.000" are one quantity
+        # and must be one attempt.
+        quantity = quantity.quantize(thousandth)
+        if quantity <= 0:
+            raise ERPValidationError("quantity_received is less than a thousandth of a unit.")
+        cleaned.append({"po_line_item": line_id, "quantity_received": str(quantity)})
+    cleaned.sort(key=lambda row: row["po_line_item"])
+
+    if confirm is not True:
+        po = await client.get(f"{PURCHASE_ORDERS_URL}{purchase_order_id}/")
+        on_order = {str(line.get("id")).lower(): line for line in po.get("line_items") or []}
+        preview_lines = []
+        for row in cleaned:
+            line = on_order.get(row["po_line_item"])
+            if line is None:
+                raise ERPValidationError(f"PO line {row['po_line_item']} is not on {po.get('po_number')}.")
+            preview_lines.append({
+                "po_line_item": row["po_line_item"],
+                "sku": line.get("our_sku") or "",
+                "item": line.get("item_name") or "",
+                "ordered": line.get("quantity_ordered"),
+                "received_so_far": line.get("quantity_received"),
+                "receiving_now": row["quantity_received"],
+            })
+        return {
+            "error": "ConfirmationRequired", "written": False,
+            "preview": {
+                "purchase_order": po.get("id"), "po_number": po.get("po_number"),
+                "status": po.get("status"), "supplier": po.get("supplier_name") or po.get("supplier"),
+                "warehouse": warehouse or po.get("warehouse") or "the company default",
+                "lines": preview_lines, "close_when_complete": bool(close_when_complete),
+            },
+            "message": "Refusing to receive goods into stock without explicit confirm=True. Show the "
+                       "user the preview; call again with confirm=True once they agree. Receiving "
+                       "adds to stock and posts to the ledger.",
+        }
+
+    if not idempotency_key:
+        # The same delivery described the same way is the same attempt: a
+        # call retried after a timeout finds its receipt instead of
+        # receiving the goods twice.
+        digest = hashlib.sha256(json.dumps(
+            [str(purchase_order_id).strip().lower(), tracking_number or "", notes or "",
+             [[row["po_line_item"], row["quantity_received"]] for row in cleaned]],
+        ).encode()).hexdigest()
+        idempotency_key = f"mcp-receive-{digest}"[:64]
+    body: dict[str, Any] = {
+        "lines": cleaned,
+        "notes": notes or "",
+        "carrier": carrier or "",
+        "tracking_number": tracking_number or "",
+        "close_when_complete": bool(close_when_complete),
+        "idempotency_key": idempotency_key,
+    }
+    if warehouse:
+        body["warehouse"] = warehouse
+    receipt = await client.post(f"{PURCHASE_ORDERS_URL}{purchase_order_id}/receive/", json=body)
+    if receipt.get("replayed"):
+        return {
+            "written": False, "already_recorded": True, "receipt": receipt,
+            "message": f"Nothing was received: this delivery is already recorded as "
+                       f"{receipt.get('receipt_number') or 'a receipt'} ({receipt.get('received_at')}). "
+                       "If these are different goods that arrived separately, call again with that "
+                       "delivery's own tracking number or a note that tells the two apart.",
+        }
+    return {"written": True, "receipt": receipt}
+
+
 async def get_receipt(client: ERPClient, receipt_id: str) -> dict[str, Any]:
     """Fetch full receipt detail including nested receipt lines."""
     return await client.get(f"{RECEIPTS_URL}{receipt_id}/")

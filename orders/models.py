@@ -269,6 +269,11 @@ class Quote(BaseModel):
         indexes = [
             models.Index(fields=["engagement"], name="quote_engagement_idx"),
         ]
+        permissions = [
+            # Sending mail has a permission of its own: change_quote alone
+            # never emails a customer (core.service_accounts.action_permissions).
+            ("send_quote_email", "Can email the quote to the customer"),
+        ]
 
     def __str__(self):
         return f"{self.quote_number} v{self.revision_number}"
@@ -1241,6 +1246,9 @@ class SalesInvoice(BaseModel):
 
     class Meta:
         ordering = ["-invoice_date", "-created_at"]
+        permissions = [
+            ("send_invoice_email", "Can email the invoice to the customer"),
+        ]
 
     def __str__(self):
         return self.invoice_number

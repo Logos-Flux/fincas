@@ -46,8 +46,10 @@ from .serializers import (
     QuoteDetailSerializer,
     QuoteLineItemSerializer,
     QuoteListSerializer,
+    RecordPaymentSerializer,
     SalesInvoicePublicSerializer,
     SalesInvoiceSerializer,
+    SendDocumentEmailSerializer,
     ShipmentGroupSerializer,
     SubOrderSerializer,
 )
@@ -67,6 +69,107 @@ def _only_intent_taken(err):
         and bool(errors)
         and all(getattr(e, "code", None) == "unique" for e in errors)
     )
+
+
+def _emails_on_file(customer, contact=None) -> dict[str, str]:
+    """Addresses the customer has given us, lowercased -> as stored."""
+    # The document's contact counts only when it is this customer's: a
+    # contact field pointed at someone else's person is not "on file".
+    if contact is not None and (customer is None or contact.customer_id != customer.pk):
+        contact = None
+    found = [customer.email if customer else "", contact.email if contact else ""]
+    if customer is not None:
+        found += list(customer.contacts.exclude(email="").values_list("email", flat=True))
+    return {email.strip().lower(): email.strip() for email in found if email and email.strip()}
+
+
+def _send_document_email(request, found, *, kind, unsendable, send, default_recipient, serialize):
+    """Email a quote or an invoice PDF to the customer, once.
+
+    The API side of the "Email" button on both documents. Shared so the two
+    actions cannot drift on the parts that matter:
+
+    * the document row is locked while the email goes out, so two requests
+      cannot both send; a document already sent answers ``already_sent``
+      unless the body says ``resend``;
+    * a key (a service account or the legacy shared key) sends only to an
+      address on file for the customer
+      (the customer, the document's contact, the customer's contacts). A
+      model that can be talked into a recipient cannot mail a document out
+      of the company. Staff may type any address, as on the screen.
+    """
+    from communications.models import EmailLog
+    from core.service_accounts import is_service_account, legacy_api_username
+
+    # A key, not a person: a service account, or the legacy shared key
+    # (a superuser, so not a "service account", but still a machine).
+    machine = is_service_account(request.user) or (
+        request.user.get_username() == (legacy_api_username() or object())
+    )
+    body = SendDocumentEmailSerializer(data=request.data)
+    body.is_valid(raise_exception=True)
+    data = body.validated_data
+
+    def answer(status_text, code=http_status.HTTP_400_BAD_REQUEST, **extra):
+        return Response({"status": status_text, **extra}, status=code)
+
+    with transaction.atomic():
+        # The row alone: its nullable relations cannot be locked on Postgres.
+        document = type(found).objects.select_for_update().get(pk=found.pk)
+        number = getattr(document, f"{kind}_number")
+        needs_approval = getattr(document, "requires_approval", False) and not document.approved_at
+        if document.status in unsendable or needs_approval:
+            return answer(
+                "not_sendable",
+                error=(
+                    f"{number} needs approval before it is sent to the customer."
+                    if needs_approval else
+                    f"{number} is {document.get_status_display().lower()}; it is not sent to the customer."
+                ),
+            )
+        customer, contact = default_recipient(document)
+        if contact is not None and (customer is None or contact.customer_id != customer.pk):
+            contact = None
+        on_file = _emails_on_file(customer, contact)
+        asked = data["recipient_email"].strip()
+        if asked:
+            if machine and asked.lower() not in on_file:
+                return answer(
+                    "recipient_not_on_file",
+                    error=f"{asked} is not an address on file for this customer.",
+                )
+            recipient = on_file.get(asked.lower(), asked)
+        else:
+            recipient = (contact.email.strip() if contact and contact.email else "") or (
+                customer.email.strip() if customer and customer.email else ""
+            )
+        if not recipient:
+            return answer("no_email", error="No email address on file for this customer.")
+        if document.sent_at and not data["resend"]:
+            return answer(
+                "already_sent", http_status.HTTP_200_OK,
+                sent_at=document.sent_at, **{kind: serialize(document)},
+            )
+        from accounting.posting import PostingError
+
+        try:
+            log = send(document, recipient, data["message"] or None)
+        except DjangoValidationError as exc:
+            # A draft invoice is posted by its first send; the period is
+            # checked before anything goes out (R9.05).
+            return answer("period_closed", error=" ".join(exc.messages))
+        except PostingError as exc:
+            # No posting rule for invoices: checked before anything goes out.
+            return answer("no_posting_rule", http_status.HTTP_409_CONFLICT, error=str(exc))
+        if log is None or log.status != EmailLog.Status.SENT:
+            # The provider's own words stay in the EmailLog; a caller (and a
+            # model behind it) is told only that it failed.
+            return answer(
+                "failed", http_status.HTTP_502_BAD_GATEWAY,
+                error="The mail provider did not accept the message; nothing was sent.",
+            )
+    document.refresh_from_db()
+    return answer("sent", http_status.HTTP_200_OK, recipient=recipient, **{kind: serialize(document)})
 
 
 class QuoteViewSet(CompanyScopedViewSet):
@@ -93,7 +196,47 @@ class QuoteViewSet(CompanyScopedViewSet):
             "orders.change_quote", "orders.add_order", "orders.view_order",
             "crm.change_engagement",
         ),
+        # Sends mail: only a role granted this by name (see Order.send_confirmation).
+        "send_email": ("view", "orders.send_quote_email"),
     }
+    # Not sent to a customer through the API. A quote waiting for approval
+    # is approved first: sending a draft marks it sent, and that must not be
+    # a way around the approval.
+    UNSENDABLE = (
+        Quote.Status.PENDING_APPROVAL, Quote.Status.EXPIRED, Quote.Status.SUPERSEDED,
+        Quote.Status.LOST, Quote.Status.CANCELLED,
+    )
+
+    @action(detail=True, methods=["post"], url_path="send-email")
+    def send_email(self, request, pk=None):
+        """Email the quote PDF to the customer.
+
+        The API side of the quote page's "Email": goes through
+        ``communications.services.send_quote_email`` (PDF attached, logged,
+        the quote stamped sent and a draft marked ``sent``).
+
+        Body, all optional: ``recipient_email`` (default: the quote's
+        contact, else the customer), ``message`` (replaces the standard
+        covering line), ``resend`` (send again a quote already sent).
+
+        Answers ``{"status": ...}``: ``sent`` (with ``recipient`` and the
+        quote), ``already_sent`` (200, nothing sent), and as 400
+        ``no_email``, ``not_sendable``, ``recipient_not_on_file`` (a service
+        account may only send to an address on file for the customer); 502
+        ``failed`` when the mail provider refused. A quote flagged
+        ``requires_approval`` and not yet approved is ``not_sendable``.
+        """
+        from communications.services import send_quote_email
+
+        return _send_document_email(
+            request, self.get_object(), kind="quote", unsendable=self.UNSENDABLE,
+            send=lambda quote, to, message: send_quote_email(
+                quote=quote, recipient_email=to, triggered_by="manual",
+                user=request.user, message_body=message,
+            ),
+            default_recipient=lambda quote: (quote.customer, quote.contact),
+            serialize=lambda quote: QuoteDetailSerializer(quote).data,
+        )
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -737,7 +880,42 @@ class SalesInvoiceViewSet(CompanyScopedViewSet):
     filterset_fields = ["status", "company", "order", "payment_terms"]
     search_fields = ["invoice_number", "order__order_number"]
     ordering_fields = ["invoice_date", "grand_total", "due_date"]
-    service_action_perms = {"recalculate": "change"}
+    # record_payment posts to the ledger, which no add_/change_ permission
+    # describes, so it has a permission of its own (as sending mail does):
+    # a role that may edit invoices or create Payment rows cannot book money
+    # by holding those alone.
+    service_action_perms = {
+        "recalculate": "change",
+        "record_payment": ("view", "payments.record_payment", "payments.view_payment"),
+        # Sends mail, and a draft's first send issues it (posts the sale).
+        "send_email": ("view", "orders.send_invoice_email"),
+    }
+    UNSENDABLE = (SalesInvoice.Status.VOID, SalesInvoice.Status.CANCELLED)
+
+    @action(detail=True, methods=["post"], url_path="send-email")
+    def send_email(self, request, pk=None):
+        """Email the invoice PDF to the customer.
+
+        The API side of the invoice page's "Email": goes through
+        ``communications.services.send_invoice_email``. **The first send of
+        a draft invoice issues it**: it becomes ``sent`` and its sale is
+        posted to the ledger on the invoice date; a closed fiscal period
+        refuses before anything goes out (400 ``period_closed``).
+
+        Body and answers as for a quote's ``send-email``. The default
+        recipient is the order's contact, else the customer.
+        """
+        from communications.services import send_invoice_email
+
+        return _send_document_email(
+            request, self.get_object(), kind="invoice", unsendable=self.UNSENDABLE,
+            send=lambda invoice, to, message: send_invoice_email(
+                invoice=invoice, recipient_email=to, triggered_by="manual",
+                user=request.user, message_body=message,
+            ),
+            default_recipient=lambda invoice: (invoice.order.customer, invoice.order.contact),
+            serialize=lambda invoice: SalesInvoiceSerializer(invoice).data,
+        )
 
     def perform_update(self, serializer):
         # A status change out of draft posts the invoice (SalesInvoice.save):
@@ -761,6 +939,107 @@ class SalesInvoiceViewSet(CompanyScopedViewSet):
         invoice.recalculate_totals()
         invoice.refresh_from_db()
         return Response(SalesInvoiceSerializer(invoice).data)
+
+    @action(detail=True, methods=["post"], url_path="record-payment")
+    def record_payment(self, request, pk=None):
+        """Record money received on this invoice outside any gateway.
+
+        The API side of the invoice page's "Record payment" (R1.16): a check,
+        wire, bank transfer or cash goes through
+        ``payments.services.record_payment``, so the balance check, the
+        fiscal-period check, the ledger posting and the settling of the
+        invoice and its order are the same as on the screen.
+
+        Body: ``amount`` (required), ``payment_date`` (ISO date, default
+        today; the day the money arrived), ``payment_method`` (default
+        ``check``), ``reference`` (check or transaction number), ``notes``,
+        ``idempotency_key`` (or the ``Idempotency-Key`` header; at most 64
+        characters). A retry with the same key answers 200 with the payment
+        already recorded; a key that belongs to a different invoice or amount
+        is 409 ``payment_conflict``.
+
+        Answers ``{"created", "payment", "invoice"}``, 201 when recorded.
+        Refusals: 400 ``payment_refused`` (amount not positive or over the
+        balance, void or canceled invoice), 400 ``period_closed``, 409
+        ``no_posting_rule``.
+        """
+        from accounting.posting import NoPostingRule, PostingError
+        from payments.models import Payment
+        from payments.serializers import PaymentDetailSerializer
+        from payments.services import PaymentRefused, record_payment
+
+        invoice = self.get_object()
+        body = RecordPaymentSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        data = body.validated_data
+        key = (request.headers.get("Idempotency-Key") or "").strip() or data.get("idempotency_key", "")
+        if len(key) > 64:
+            return Response(
+                {"code": "invalid", "detail": "The idempotency key takes at most 64 characters."},
+                status=http_status.HTTP_400_BAD_REQUEST,
+            )
+
+        def refused(code, detail, status=http_status.HTTP_400_BAD_REQUEST):
+            return Response({"code": code, "detail": detail}, status=status)
+
+        if invoice.status in (SalesInvoice.Status.VOID, SalesInvoice.Status.CANCELLED):
+            return refused(
+                "payment_refused",
+                f"{invoice.invoice_number} is {invoice.get_status_display().lower()}; it cannot take a payment.",
+            )
+        existing = (
+            scope_to_company(Payment.objects.all(), request).filter(idempotency_key=key).first()
+            if key else None
+        )
+        if existing is not None and not (
+            existing.invoice_id == invoice.pk
+            and existing.amount == data["amount"]
+            and existing.payment_type == Payment.PaymentType.PAYMENT
+            # A payment since refunded or canceled is not "already recorded".
+            and existing.status in (Payment.Status.CAPTURED, Payment.Status.SETTLED)
+        ):
+            return refused(
+                "payment_conflict",
+                "That idempotency key already names a different payment; nothing was recorded.",
+                http_status.HTTP_409_CONFLICT,
+            )
+        try:
+            payment = record_payment(
+                invoice=invoice,
+                amount=data["amount"],
+                # Today in the company's zone, not UTC's: late on the last
+                # evening of a month the two differ, and with them the period.
+                payment_date=data.get("payment_date") or timezone.localdate(),
+                payment_method=data.get("payment_method") or Payment.PaymentMethod.CHECK,
+                reference=data.get("reference", ""),
+                notes=data.get("notes", ""),
+                received_by=request.user.get_username(),
+                idempotency_key=key,
+            )
+        except NoPostingRule as exc:
+            return refused("no_posting_rule", str(exc), http_status.HTTP_409_CONFLICT)
+        except (PaymentRefused, PostingError) as exc:
+            return refused("payment_refused", str(exc))
+        except DjangoValidationError as exc:
+            # The payment's date falls in a closed fiscal period (R9.06).
+            return refused("period_closed", " ".join(exc.messages))
+        if payment.invoice_id != invoice.pk:
+            # The key was taken by another tenant's payment between the
+            # scoped check above and the service's own lookup.
+            return refused(
+                "payment_conflict",
+                "That idempotency key already names a different payment; nothing was recorded.",
+                http_status.HTTP_409_CONFLICT,
+            )
+        invoice.refresh_from_db()
+        return Response(
+            {
+                "created": existing is None,
+                "payment": PaymentDetailSerializer(payment).data,
+                "invoice": SalesInvoiceSerializer(invoice).data,
+            },
+            status=http_status.HTTP_201_CREATED if existing is None else http_status.HTTP_200_OK,
+        )
 
 
 @api_view(["POST"])

@@ -116,10 +116,10 @@ Plugins can be registered in two ways:
 Specify either the class object or dotted string path in your Django settings or environment.
 In a project that installs Fincas from the wheel, name the package something
 other than `addons`: the wheel still ships a top-level `addons` package through
-0.5.x, a deprecated alias of `golden_erp.addons` (the CRM adapters), and a second
+0.5.x and 0.6.x, a deprecated alias of `golden_erp.addons` (the CRM adapters), and a second
 one shadows it (`docs/packaging.md`). The old `addons.<x>.plugin.<Class>` spelling
 of a `GOLDEN_PLUGINS` entry loads the same plugin with a `DeprecationWarning` until
-0.6.0; listing both spellings of one plugin is refused.
+0.7.0; listing both spellings of one plugin is refused.
 
 ```python
 # your settings overlay (golden: config/settings/dev.py)

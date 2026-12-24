@@ -133,6 +133,24 @@ class SendInvoiceClosedPeriodTests(ClosedPeriodBase):
         self.assertEqual(EmailLog.objects.filter(status=EmailLog.Status.SENT).count(), 1)
         self.assertEqual(JournalEntry.objects.count(), 1)
 
+    def test_email_invoice_with_no_posting_rule_is_a_message_and_sends_nothing(self):
+        """The rule is checked before the send: the mail used to go out and
+        the save after it fail, leaving the customer an invoice the ERP had
+        no record of sending."""
+        from accounting.models import DocumentPostingRule
+
+        self.reopen()
+        DocumentPostingRule.objects.filter(company=self.company).delete()
+        response = self.send()
+        self.assertRedirects(response, self.page, fetch_redirect_response=False)
+        shown = [str(m) for m in response.wsgi_request._messages]
+        self.assertEqual(len(shown), 1)
+        self.assertIn("Not sent", shown[0])
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertEqual(EmailLog.objects.count(), 0)
+        self.invoice.refresh_from_db()
+        self.assertEqual(self.invoice.status, SalesInvoice.Status.DRAFT)
+
     def test_an_already_sent_invoice_is_not_checked(self):
         # Re-sending a posted invoice posts nothing, so the period does not matter.
         self.reopen()

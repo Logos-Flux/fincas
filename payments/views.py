@@ -1,26 +1,104 @@
 from decimal import Decimal, InvalidOperation
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
 from rest_framework import status as http_status
+from rest_framework.decorators import action
 from rest_framework.response import Response
 
-from accounting.posting import NoPostingRule
+from accounting.posting import NoPostingRule, PostingError
 from core.managers import scope_to_company
 from core.views import CompanyScopedViewSet
 
 from .models import Payment
-from .serializers import PaymentDetailSerializer, PaymentListSerializer
-from .services import settle_payment_documents
+from .serializers import PaymentDetailSerializer, PaymentListSerializer, RefundSerializer
+from .services import RefundRefused, refund_payment, settle_payment_documents
 
 
 class PaymentViewSet(CompanyScopedViewSet):
     queryset = Payment.objects.select_related("order")
     filterset_fields = [
         "status", "payment_method", "payment_provider",
-        "payment_type", "order", "company",
+        "payment_type", "order", "invoice", "company",
     ]
     search_fields = ["payment_number", "transaction_id", "order__order_number"]
     ordering_fields = ["payment_date", "amount"]
+    # refund creates a refund Payment under this one and marks this one
+    # refunded once its refunds reach its amount.
+    # It posts to the ledger, so it has its own permission (see
+    # SalesInvoiceViewSet.record_payment).
+    service_action_perms = {"refund": ("view", "payments.refund_payment")}
+
+    @action(detail=True, methods=["post"], url_path="refund")
+    def refund(self, request, pk=None):
+        """Refund part or all of this payment (R5.02).
+
+        The API side of the invoice page's "Refund": goes through
+        ``payments.services.refund_payment`` (one refund row under this
+        payment, posted under the company's refund rule; the order's refunded
+        amount and payment status follow). It records that the money went
+        back; it does not move money at a gateway.
+
+        Body: ``amount`` and ``reason`` (both required), ``idempotency_key``
+        (or the ``Idempotency-Key`` header). A retry with the same key
+        answers 200 with the refund already recorded.
+
+        Answers ``{"created", "refund", "payment"}``, 201 when recorded.
+        Refusals: 400 ``refund_refused`` (amount over what is still
+        refundable, or not a settled payment), 400 ``period_closed``, 409
+        ``no_posting_rule``, 409 ``payment_conflict`` (the key names another
+        refund).
+        """
+        parent = self.get_object()
+        body = RefundSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        data = body.validated_data
+        key = (request.headers.get("Idempotency-Key") or "").strip() or data.get("idempotency_key", "")
+        if len(key) > 64:
+            return Response(
+                {"code": "invalid", "detail": "The idempotency key takes at most 64 characters."},
+                status=http_status.HTTP_400_BAD_REQUEST,
+            )
+
+        def refused(code, detail, status=http_status.HTTP_400_BAD_REQUEST):
+            return Response({"code": code, "detail": detail}, status=status)
+
+        conflict = "That idempotency key already names a different refund; nothing was recorded."
+        existing = (
+            scope_to_company(Payment.objects.all(), request)
+            .filter(idempotency_key=key, payment_type=Payment.PaymentType.REFUND)
+            .first()
+            if key else None
+        )
+        if existing is not None and not (
+            existing.parent_payment_id == parent.pk and existing.amount == data["amount"]
+        ):
+            return refused("payment_conflict", conflict, http_status.HTTP_409_CONFLICT)
+        try:
+            refund = refund_payment(
+                parent,
+                data["amount"],
+                reason=data["reason"],
+                refunded_by=request.user.get_username(),
+                idempotency_key=key,
+            )
+        except NoPostingRule as exc:
+            return refused("no_posting_rule", str(exc), http_status.HTTP_409_CONFLICT)
+        except (RefundRefused, PostingError) as exc:
+            return refused("refund_refused", str(exc))
+        except DjangoValidationError as exc:
+            return refused("period_closed", " ".join(exc.messages))
+        if refund.parent_payment_id != parent.pk:
+            return refused("payment_conflict", conflict, http_status.HTTP_409_CONFLICT)
+        parent.refresh_from_db()
+        return Response(
+            {
+                "created": existing is None,
+                "refund": PaymentDetailSerializer(refund).data,
+                "payment": PaymentDetailSerializer(parent).data,
+            },
+            status=http_status.HTTP_201_CREATED if existing is None else http_status.HTTP_200_OK,
+        )
 
     def get_serializer_class(self):
         if self.action == "list":

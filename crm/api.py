@@ -313,8 +313,15 @@ class EngagementViewSet(_CrmViewSet):
 
     permission_classes = [PrincipalPermission]
     # A move changes the engagement's stage (or pipeline) and writes its
-    # history row. win / lose / reopen stay outside every service contract.
-    service_action_perms = {"move": "change"}
+    # history row.
+    # Closing a deal is not an edit: it has its own permission, so a role
+    # that may move stages does not also decide outcomes. ``reopen`` stays
+    # closed to service accounts (it needs a signed-in person).
+    service_action_perms = {
+        "move": "change",
+        "win": ("change", "crm.close_engagement"),
+        "lose": ("change", "crm.close_engagement"),
+    }
     queryset = Engagement.objects.select_related("pipeline", "stage", "party", "owner")
     serializer_class = EngagementSerializer
     ordering_fields = ["created_at", "updated_at", "next_action_due_at", "last_activity_at",
@@ -606,6 +613,9 @@ class TaskViewSet(_CrmViewSet):
     DELETE: cancel keeps the history."""
 
     permission_classes = [PrincipalPermission]
+    # A task's status moves are edits of the task, as rescheduling and
+    # reassigning (PATCH) already are: ``change_task`` describes them.
+    service_action_perms = {"complete": "change", "cancel": "change", "reopen": "change"}
     queryset = Task.objects.select_related("engagement", "assignee")
     serializer_class = TaskSerializer
     ordering_fields = ["due_at", "created_at", "completed_at", "priority"]

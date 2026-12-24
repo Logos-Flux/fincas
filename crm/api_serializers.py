@@ -325,7 +325,9 @@ class LoseSerializer(NoteSerializer):
 
     def validate_loss_reason(self, value):
         if value not in LOSS_REASONS:
-            raise serializers.ValidationError(f"Unknown loss reason {value!r} (GOLDEN_LOSS_REASONS).")
+            raise serializers.ValidationError(
+                f"Unknown loss reason {value!r} (GOLDEN_LOSS_REASONS). One of: {', '.join(sorted(LOSS_REASONS))}."
+            )
         return value
 
 

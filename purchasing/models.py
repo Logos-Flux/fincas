@@ -275,6 +275,11 @@ class PurchaseOrder(BaseModel):
 
     class Meta:
         ordering = ["-po_date"]
+        permissions = [
+            # Receiving moves stock and posts to the ledger; no add_/change_
+            # permission describes that (core.service_accounts.action_permissions).
+            ("receive_purchaseorder", "Can receive goods against a purchase order"),
+        ]
 
     def __str__(self):
         return self.po_number

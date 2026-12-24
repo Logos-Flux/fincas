@@ -1,6 +1,6 @@
 """The deprecated top-level ``addons`` alias of ``golden_erp.addons`` (#120).
 
-REMOVE IN v0.6.0 together with ``addons/__init__.py`` and
+REMOVE IN v0.7.0 together with ``addons/__init__.py`` and
 ``core.plugin_apps.canonical_plugin_path``.
 
 The alias must hand out the module objects registered under the new name,
@@ -73,7 +73,7 @@ class AliasModuleIdentityTests(SimpleTestCase):
         deprecations = [w for w in caught if issubclass(w.category, DeprecationWarning)
                         and "golden_erp.addons" in str(w.message)]
         self.assertEqual(len(deprecations), 1, [str(w.message) for w in caught])
-        self.assertIn("v0.6.0", str(deprecations[0].message))
+        self.assertIn("v0.7.0", str(deprecations[0].message))
 
     def test_missing_module_still_raises(self):
         with warnings.catch_warnings():

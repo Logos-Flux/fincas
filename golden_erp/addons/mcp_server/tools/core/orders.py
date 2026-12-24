@@ -42,6 +42,7 @@ ORDER_LINES_URL = "/api/v1/orders/order-lines/"
 SUB_ORDERS_URL = "/api/v1/orders/sub-orders/"
 SHIPMENT_GROUPS_URL = "/api/v1/orders/shipment-groups/"
 SALES_INVOICES_URL = "/api/v1/orders/sales-invoices/"
+PAYMENTS_URL = "/api/v1/payments/payments/"
 CUSTOMERS_URL = "/api/v1/customers/customers/"
 VARIANTS_URL = "/api/v1/products/variants/"
 
@@ -937,4 +938,177 @@ async def recalculate_invoice_totals(
     """
     return await client.post(
         f"{SALES_INVOICES_URL}{invoice_id}/recalculate/", json={}
+    )
+
+
+# ---- Payments ---------------------------------------------------------------
+
+
+def _attempt_key(kind: str, *parts: Any) -> str:
+    """A stable idempotency key for one attempt, at most 64 characters.
+
+    The same arguments give the same key, so a tool call that is retried
+    after a timeout finds the payment it already recorded instead of
+    recording a second one.
+    """
+    import hashlib
+
+    digest = hashlib.sha256("|".join(str(part) for part in parts).encode()).hexdigest()
+    return f"mcp-{kind}-{digest}"[:64]
+
+
+def _money_text(amount: Any) -> str:
+    from decimal import Decimal, InvalidOperation
+
+    try:
+        value = Decimal(str(amount))
+    except (InvalidOperation, ValueError):
+        raise ERPValidationError(f"amount must be a number like 1250.00, not {amount!r}.")
+    if not value.is_finite() or value <= 0:
+        raise ERPValidationError("amount must be more than zero.")
+    if value != value.quantize(Decimal("0.01")):
+        raise ERPValidationError("amount takes at most two decimal places.")
+    return f"{value:.2f}"
+
+
+async def list_payments(
+    client: ERPClient,
+    *,
+    search: str | None = None,
+    order: str | None = None,
+    invoice: str | None = None,
+    status: str | None = None,
+    payment_method: str | None = None,
+    payment_type: str | None = None,
+    ordering: str | None = None,
+    limit: int | None = 20,
+) -> list[dict[str, Any]]:
+    """List payments and refunds.
+
+    `search` matches the payment number, the transaction reference and the
+    order number. `order` and `invoice` are UUIDs. `ordering` examples:
+    "-payment_date", "amount".
+    """
+    params: dict[str, Any] = {"page_size": 100 if limit is None else min(limit, 100)}
+    for key, value in {
+        "search": search, "order": order, "invoice": invoice, "status": status,
+        "payment_method": payment_method, "payment_type": payment_type,
+        "ordering": ordering,
+    }.items():
+        if value:
+            params[key] = value
+    return await client.list(PAYMENTS_URL, params=params, max_items=limit)
+
+
+async def get_payment(client: ERPClient, payment_id: str) -> dict[str, Any]:
+    """Fetch one payment or refund by UUID."""
+    return await client.get(f"{PAYMENTS_URL}{payment_id}/")
+
+
+async def record_invoice_payment(
+    client: ERPClient,
+    invoice_id: str,
+    *,
+    amount: Any,
+    payment_date: str,
+    payment_method: str = "check",
+    reference: str | None = None,
+    notes: str | None = None,
+    idempotency_key: str | None = None,
+) -> dict[str, Any]:
+    """Record money received on an invoice outside any gateway.
+
+    Calls POST /api/v1/orders/sales-invoices/{id}/record-payment/, the API
+    side of the invoice page's "Record payment". Returns
+    ``{"created", "payment", "invoice"}``.
+    """
+    amount_text = _money_text(amount)
+    body: dict[str, Any] = {
+        "amount": amount_text,
+        "payment_date": payment_date,
+        "payment_method": payment_method,
+        "reference": reference or "",
+        "notes": notes or "",
+        "idempotency_key": idempotency_key or _attempt_key(
+            "pay", invoice_id, amount_text, payment_date, payment_method, reference or ""
+        ),
+    }
+    return await client.post(f"{SALES_INVOICES_URL}{invoice_id}/record-payment/", json=body)
+
+
+async def refund_payment(
+    client: ERPClient,
+    payment_id: str,
+    *,
+    amount: Any,
+    reason: str,
+    idempotency_key: str | None = None,
+) -> dict[str, Any]:
+    """Record a refund of part or all of a settled payment.
+
+    Calls POST /api/v1/payments/payments/{id}/refund/. Returns
+    ``{"created", "refund", "payment"}``.
+    """
+    amount_text = _money_text(amount)
+    if not (reason or "").strip():
+        raise ERPValidationError("reason is required: say why the money goes back.")
+    body = {
+        "amount": amount_text,
+        "reason": reason.strip(),
+        "idempotency_key": idempotency_key or _attempt_key(
+            "refund", payment_id, amount_text, reason.strip()
+        ),
+    }
+    return await client.post(f"{PAYMENTS_URL}{payment_id}/refund/", json=body)
+
+
+# ---- Emailing documents -----------------------------------------------------
+
+
+async def _send_document(
+    client: ERPClient, url: str, *, recipient_email: str | None, message: str | None, resend: bool,
+) -> dict[str, Any]:
+    body: dict[str, Any] = {"resend": bool(resend)}
+    if recipient_email and recipient_email.strip():
+        body["recipient_email"] = recipient_email.strip()
+    if message and message.strip():
+        body["message"] = message.strip()
+    return await client.post(url, json=body)
+
+
+async def send_invoice_email(
+    client: ERPClient,
+    invoice_id: str,
+    *,
+    recipient_email: str | None = None,
+    message: str | None = None,
+    resend: bool = False,
+) -> dict[str, Any]:
+    """Email the invoice PDF to the customer.
+
+    Calls POST /api/v1/orders/sales-invoices/{id}/send-email/. Returns
+    ``{"status": "sent" | "already_sent", ...}``.
+    """
+    return await _send_document(
+        client, f"{SALES_INVOICES_URL}{invoice_id}/send-email/",
+        recipient_email=recipient_email, message=message, resend=resend,
+    )
+
+
+async def send_quote_email(
+    client: ERPClient,
+    quote_id: str,
+    *,
+    recipient_email: str | None = None,
+    message: str | None = None,
+    resend: bool = False,
+) -> dict[str, Any]:
+    """Email the quote PDF to the customer.
+
+    Calls POST /api/v1/orders/quotes/{id}/send-email/. Returns
+    ``{"status": "sent" | "already_sent", ...}``.
+    """
+    return await _send_document(
+        client, f"{QUOTES_URL}{quote_id}/send-email/",
+        recipient_email=recipient_email, message=message, resend=resend,
     )

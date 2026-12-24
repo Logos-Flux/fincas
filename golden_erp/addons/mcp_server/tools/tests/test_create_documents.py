@@ -348,3 +348,231 @@ class AdapterToolTests(_AssistCase):
         result = run(call())
         self.assertEqual(result["error"], "ERPValidationError")
         self.assertEqual(Order.objects.count(), 0)
+
+
+class PaymentToolTests(_AssistCase):
+    """record_invoice_payment / refund_payment / list_payments / get_payment."""
+
+    def setUp(self):
+        super().setUp()
+        from accounting.tests.test_posting import make_posting_rules
+
+        make_posting_rules(self.company)
+        self.order = Order.objects.create(
+            customer=self.customer, company=self.company, order_number="SO-PAYTOOL",
+            subtotal_ex_tax=Decimal("100"), grand_total=Decimal("100"), balance_due=Decimal("100"),
+        )
+        self.invoice = SalesInvoice.objects.create(
+            order=self.order, company=self.company, subtotal_ex_tax=Decimal("100"),
+            grand_total=Decimal("100"), balance_due=Decimal("100"),
+        )
+        self.args = dict(
+            invoice_id=str(self.invoice.pk), amount="100.00", payment_date="2026-08-27",
+            payment_method="check", reference="CHK-1042",
+        )
+
+    def test_a_check_is_recorded_once_however_often_the_call_repeats(self):
+        from payments.models import Payment
+
+        first = run(orders_core.record_invoice_payment(self.client, **self.args))
+        self.assertTrue(first["created"])
+        self.assertEqual(first["invoice"]["status"], "paid")
+        self.assertEqual(first["invoice"]["paid_date"], "2026-08-27")
+        self.assertEqual(first["payment"]["payment_method"], "check")
+        again = run(orders_core.record_invoice_payment(self.client, **self.args))
+        self.assertFalse(again["created"])
+        self.assertEqual(again["payment"]["id"], first["payment"]["id"])
+        self.assertEqual(Payment.objects.count(), 1)
+
+        listed = run(orders_core.list_payments(self.client, order=str(self.order.pk)))
+        self.assertEqual([p["id"] for p in listed], [first["payment"]["id"]])
+        fetched = run(orders_core.get_payment(self.client, first["payment"]["id"]))
+        self.assertEqual(fetched["transaction_id"], "CHK-1042")
+
+    def test_two_partial_payments_with_different_references_both_land(self):
+        from payments.models import Payment
+
+        args = {**self.args, "amount": 40}
+        run(orders_core.record_invoice_payment(self.client, **args))
+        run(orders_core.record_invoice_payment(self.client, **{**args, "reference": "CHK-1043"}))
+        self.assertEqual(Payment.objects.count(), 2)
+        self.invoice.refresh_from_db()
+        self.assertEqual(self.invoice.balance_due, Decimal("20.00"))
+
+    def test_bad_amounts_never_reach_the_api(self):
+        from payments.models import Payment
+
+        for amount in ("0", "-5", "ten", "10.001", None, float("nan")):
+            with self.subTest(amount=amount), self.assertRaises(ERPValidationError):
+                run(orders_core.record_invoice_payment(self.client, **{**self.args, "amount": amount}))
+        self.assertEqual(Payment.objects.count(), 0)
+
+    def test_an_overpayment_comes_back_as_the_reason(self):
+        with self.assertRaises(ERPValidationError) as ctx:
+            run(orders_core.record_invoice_payment(self.client, **{**self.args, "amount": "100.01"}))
+        self.assertIn("balance due", str(ctx.exception))
+
+    def test_the_tools_refuse_without_confirm(self):
+        from payments.models import Payment
+
+        result = run(mcp_adapter.record_invoice_payment(**self.args))
+        self.assertEqual(result["error"], "ConfirmationRequired")
+        result = run(mcp_adapter.refund_payment(payment_id="x", amount="1", reason="y"))
+        self.assertEqual(result["error"], "ConfirmationRequired")
+        self.assertEqual(Payment.objects.count(), 0)
+
+    def test_a_refund_is_recorded_once(self):
+        from payments.models import Payment
+
+        paid = run(orders_core.record_invoice_payment(self.client, **self.args))
+        payment_id = paid["payment"]["id"]
+        refund = run(orders_core.refund_payment(self.client, payment_id, amount="30", reason="Overbilled"))
+        self.assertTrue(refund["created"])
+        self.assertEqual(refund["refund"]["amount"], "30.00")
+        again = run(orders_core.refund_payment(self.client, payment_id, amount="30", reason="Overbilled"))
+        self.assertFalse(again["created"])
+        self.assertEqual(Payment.objects.filter(payment_type="refund").count(), 1)
+        with self.assertRaises(ERPValidationError):
+            run(orders_core.refund_payment(self.client, payment_id, amount="30", reason="  "))
+
+
+class SendDocumentEmailToolTests(_AssistCase):
+    """send_invoice_email / send_quote_email."""
+
+    def setUp(self):
+        super().setUp()
+        from accounting.tests.test_posting import make_posting_rules
+
+        make_posting_rules(self.company)
+        self.order = Order.objects.create(
+            customer=self.customer, company=self.company, order_number="SO-MAILTOOL",
+            subtotal_ex_tax=Decimal("100"), grand_total=Decimal("100"), balance_due=Decimal("100"),
+        )
+        self.invoice = SalesInvoice.objects.create(
+            order=self.order, company=self.company, subtotal_ex_tax=Decimal("100"),
+            grand_total=Decimal("100"), balance_due=Decimal("100"),
+        )
+
+    def test_nothing_is_sent_without_confirm(self):
+        from django.core import mail
+
+        for tool, key in ((mcp_adapter.send_invoice_email, "invoice_id"),
+                          (mcp_adapter.send_quote_email, "quote_id")):
+            result = run(tool(**{key: str(self.invoice.pk)}))
+            self.assertEqual(result["error"], "ConfirmationRequired")
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_an_invoice_goes_out_once(self):
+        from django.core import mail
+
+        sent = run(orders_core.send_invoice_email(self.client, str(self.invoice.pk), message="  Thank you.  "))
+        self.assertEqual(sent["status"], "sent")
+        self.assertEqual(sent["recipient"], self.customer.email)
+        self.assertIn("Thank you.", mail.outbox[0].body)
+        again = run(orders_core.send_invoice_email(self.client, str(self.invoice.pk)))
+        self.assertEqual(again["status"], "already_sent")
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_an_address_not_on_file_comes_back_with_the_ones_that_are(self):
+        from django.core import mail
+
+        with self.assertRaises(ERPValidationError) as ctx:
+            run(orders_core.send_invoice_email(
+                self.client, str(self.invoice.pk), recipient_email="attacker@elsewhere.test",
+            ))
+        self.assertIn("recipient_not_on_file", str(ctx.exception))
+        self.assertEqual(len(mail.outbox), 0)
+
+
+class ReceivePurchaseOrderToolTests(_AssistCase):
+    """receive_purchase_order: the guarded receiving service, not a bare receipt row."""
+
+    def setUp(self):
+        super().setUp()
+        from accounting.tests.test_posting import make_posting_rules
+        from inventory.models import Warehouse
+
+        make_posting_rules(self.company)
+        supplier = Supplier.objects.create(
+            company_name="Northwind Fasteners", supplier_code="SUP-RCV", company=self.company, is_active=True,
+        )
+        Warehouse.objects.create(
+            warehouse_code="WH-RCV", name="East", company=self.company, default_for_company=self.company,
+        )
+        self.po = PurchaseOrder.objects.create(
+            company=self.company, supplier=supplier, status=PurchaseOrder.Status.SENT,
+        )
+        self.line = POLineItem.objects.create(
+            purchase_order=self.po, variant=self.variant, item_name="Widget A", our_sku="W-1-A",
+            quantity_ordered=Decimal("10"), unit_cost=Decimal("9"),
+        )
+        self.args = dict(lines=[{"po_line_item": str(self.line.pk), "quantity_received": 4}],
+                         tracking_number="1Z-FIRST", confirm=True)
+
+    def on_hand(self):
+        from inventory.models import WarehouseStock
+
+        return sum((s.quantity for s in WarehouseStock.objects.filter(variant=self.variant)), Decimal("0"))
+
+    def test_a_delivery_reaches_stock_once_however_often_the_call_repeats(self):
+        from purchasing.models import POReceipt
+
+        result = run(purchasing_core.receive_purchase_order(self.client, str(self.po.pk), **self.args))
+        receipt = result["receipt"]
+        self.assertTrue(result["written"])
+        self.assertEqual(receipt["status"], "posted")
+        self.assertEqual(len(receipt["lines"]), 1)
+        self.line.refresh_from_db()
+        self.assertEqual(self.line.quantity_received, Decimal("4"))
+        self.assertEqual(self.on_hand(), Decimal("4"))
+        # The same delivery said another way ("4.0", upper-case id) is the same attempt.
+        retry = dict(self.args, lines=[{"po_line_item": str(self.line.pk).upper(), "quantity_received": "4.0"}])
+        for args in (self.args, retry):
+            again = run(purchasing_core.receive_purchase_order(self.client, str(self.po.pk), **args))
+            self.assertEqual((again["written"], again["already_recorded"]), (False, True))
+            self.assertEqual(again["receipt"]["id"], receipt["id"])
+        self.assertEqual((POReceipt.objects.count(), self.on_hand()), (1, Decimal("4")))
+        # The rest, on its own tracking number, is a second delivery.
+        run(purchasing_core.receive_purchase_order(
+            self.client, str(self.po.pk),
+            lines=[{"po_line_item": str(self.line.pk), "quantity_received": "6"}],
+            tracking_number="1Z-SECOND", close_when_complete=True, confirm=True,
+        ))
+        self.po.refresh_from_db()
+        self.assertEqual((POReceipt.objects.count(), self.on_hand()), (2, Decimal("10")))
+        self.assertEqual(self.po.status, PurchaseOrder.Status.CLOSED)
+
+    def test_refusals_move_no_stock(self):
+        bad = [
+            [],
+            [{"quantity_received": 1}],
+            [{"po_line_item": str(self.line.pk), "quantity_received": 0}],
+            [{"po_line_item": str(self.line.pk), "quantity_received": "lots"}],
+            [{"po_line_item": str(self.line.pk), "quantity_received": 1}] * 2,
+            [{"po_line_item": str(self.line.pk), "quantity_received": "1e30"}],
+            [{"po_line_item": str(self.line.pk), "quantity_received": "0.0001"}],
+            [{"po_line_item": str(self.line.pk), "quantity_received": 11}],  # more than ordered
+        ]
+        for lines in bad:
+            with self.subTest(lines=lines), self.assertRaises(ERPValidationError):
+                run(purchasing_core.receive_purchase_order(
+                    self.client, str(self.po.pk), lines=lines, confirm=True))
+        with self.assertRaises(ERPValidationError):
+            run(purchasing_core.receive_purchase_order(
+                self.client, str(self.po.pk), warehouse="nope", confirm=True,
+                lines=[{"po_line_item": str(self.line.pk), "quantity_received": 1}]))
+        PurchaseOrder.objects.filter(pk=self.po.pk).update(status=PurchaseOrder.Status.DRAFT)
+        with self.assertRaises(ERPValidationError) as ctx:
+            run(purchasing_core.receive_purchase_order(self.client, str(self.po.pk), **self.args))
+        self.assertIn("not been sent", str(ctx.exception))
+        self.assertEqual(self.on_hand(), Decimal("0"))
+
+    def test_without_confirm_the_preview_shows_what_would_be_received(self):
+        result = run(purchasing_core.receive_purchase_order(
+            self.client, str(self.po.pk), lines=self.args["lines"]))
+        self.assertEqual((result["error"], result["written"]), ("ConfirmationRequired", False))
+        preview = result["preview"]
+        self.assertEqual((preview["po_number"], preview["status"]), (self.po.po_number, "sent"))
+        self.assertEqual(preview["lines"][0]["sku"], "W-1-A")
+        self.assertEqual(Decimal(preview["lines"][0]["receiving_now"]), Decimal("4"))
+        self.assertEqual(self.on_hand(), Decimal("0"))

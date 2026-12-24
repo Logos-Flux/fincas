@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from rest_framework import serializers
 from rest_framework.exceptions import APIException
 
@@ -224,6 +226,38 @@ class ShipmentGroupSerializer(serializers.ModelSerializer):
 
 class MoveLinesSerializer(serializers.Serializer):
     lines = serializers.ListField(child=serializers.UUIDField(), allow_empty=False)
+
+
+class RecordPaymentSerializer(serializers.Serializer):
+    """Body of POST sales-invoices/<id>/record-payment/."""
+
+    amount = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal("0.01"))
+    payment_date = serializers.DateField(required=False, allow_null=True)
+    payment_method = serializers.ChoiceField(choices=[], required=False)
+    reference = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
+    notes = serializers.CharField(max_length=2000, required=False, allow_blank=True, default="")
+    idempotency_key = serializers.CharField(max_length=64, required=False, allow_blank=True, default="")
+
+    def __init__(self, *args, **kwargs):
+        from payments.models import Payment
+
+        super().__init__(*args, **kwargs)
+        self.fields["payment_method"].choices = Payment.PaymentMethod.choices
+
+    def validate_payment_date(self, value):
+        from django.utils import timezone
+
+        if value is not None and value > timezone.localdate():
+            raise serializers.ValidationError("The payment date cannot be in the future.")
+        return value
+
+
+class SendDocumentEmailSerializer(serializers.Serializer):
+    """Body of POST quotes/<id>/send-email/ and sales-invoices/<id>/send-email/."""
+
+    recipient_email = serializers.EmailField(required=False, allow_blank=True, default="")
+    message = serializers.CharField(max_length=5000, required=False, allow_blank=True, default="")
+    resend = serializers.BooleanField(required=False, default=False)
 
 
 class SubOrderSerializer(GuardedDocumentSerializer):

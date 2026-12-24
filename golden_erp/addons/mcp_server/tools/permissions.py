@@ -137,7 +137,14 @@ TOOL_PERMISSIONS: dict[str, tuple[str, ...] | None] = {
         "crm.view_engagement",
         "crm.view_task",
     ),
+    "list_tasks": ("crm.view_engagement", "crm.view_task",),
+    "complete_task": ("crm.change_task", "crm.view_task",),
+    "cancel_task": ("crm.change_task", "crm.view_task",),
+    "reschedule_task": ("crm.change_task", "crm.view_task",),
+    "log_communication": ("communications.add_communication", "crm.view_engagement",),
     "move_stage": ("crm.change_engagement", "crm.view_engagement", "crm.view_stage",),
+    "win_engagement": ("crm.change_engagement", "crm.close_engagement", "crm.view_engagement",),
+    "lose_engagement": ("crm.change_engagement", "crm.close_engagement", "crm.view_engagement",),
     "list_crm_reports": ("crm.view_engagement",),
     "crm_funnel_report": (
         "crm.view_engagement",
@@ -200,6 +207,16 @@ TOOL_PERMISSIONS: dict[str, tuple[str, ...] | None] = {
     "list_invoices": ("orders.view_salesinvoice",),
     "get_invoice": ("orders.view_salesinvoice",),
     "update_invoice": ("orders.change_salesinvoice",),
+    "list_payments": ("payments.view_payment",),
+    "get_payment": ("payments.view_payment",),
+    "record_invoice_payment": (
+        "orders.view_salesinvoice",
+        "payments.record_payment",
+        "payments.view_payment",
+    ),
+    "refund_payment": ("payments.refund_payment", "payments.view_payment",),
+    "send_invoice_email": ("orders.send_invoice_email", "orders.view_salesinvoice",),
+    "send_quote_email": ("orders.send_quote_email", "orders.view_quote",),
     "create_order_line": (
         "orders.add_orderlineitem",
         "orders.change_order",
@@ -298,6 +315,11 @@ TOOL_PERMISSIONS: dict[str, tuple[str, ...] | None] = {
     "list_receipts": ("purchasing.view_poreceipt",),
     "get_receipt": ("purchasing.view_poreceipt",),
     "create_receipt": ("purchasing.add_poreceipt",),
+    "receive_purchase_order": (
+        "purchasing.receive_purchaseorder",
+        "purchasing.view_poreceipt",
+        "purchasing.view_purchaseorder",
+    ),
     "update_receipt": ("purchasing.change_poreceipt",),
     "get_default_supplier": (
         "products.view_supplierproduct",

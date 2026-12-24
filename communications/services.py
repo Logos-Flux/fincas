@@ -170,6 +170,11 @@ def send_invoice_email(invoice, recipient_email, triggered_by, user, message_bod
         assert_period_open(
             invoice.company, invoice.invoice_date, what=f"Invoice {invoice.invoice_number}"
         )
+        # And the rule the posting will ask for: without it the save below
+        # fails after the customer already has the email.
+        from orders import posting
+
+        posting.require_sales_invoice_rule(invoice.company)
 
     subject = INVOICE_SUBJECT_TEMPLATE.format(invoice_number=invoice.invoice_number)
 

@@ -153,12 +153,26 @@ class Payment(BaseModel):
         constraints = [
             # One Payment row per gateway transaction. Partial: manual/legacy
             # rows with a blank transaction_id and non-payment types (refund,
-            # chargeback, …) can share the same transaction_id.
+            # chargeback, …) can share the same transaction_id. A payment
+            # recorded by hand is left out: its transaction_id is a check
+            # number someone typed, and two customers' checks may both be
+            # number 1042.
             models.UniqueConstraint(
                 fields=["transaction_id"],
-                condition=models.Q(payment_type="payment") & ~models.Q(transaction_id=""),
+                condition=(
+                    models.Q(payment_type="payment")
+                    & ~models.Q(transaction_id="")
+                    & ~models.Q(payment_provider="manual")
+                ),
                 name="uniq_payment_txn",
             ),
+        ]
+        permissions = [
+            # Recording money by hand and refunding it post to the ledger; no
+            # add_/change_ permission describes that, so each has its own
+            # (core.service_accounts.action_permissions).
+            ("record_payment", "Can record a payment received on an invoice"),
+            ("refund_payment", "Can record a refund of a payment"),
         ]
 
     def __str__(self):

@@ -334,6 +334,157 @@ class CrmToolTests(TransactionTestCase):
                                      assignee="rep.b@example.com"))
         self.assertEqual(Task.objects.count(), before)
 
+    def _task(self, **kwargs):
+        kwargs.setdefault("title", "Send datasheet")
+        return task_service.create(engagement=self.eng_a, assignee=self.rep_a, **kwargs)
+
+    def test_list_tasks_gives_the_ids_and_stays_in_the_tenant(self):
+        mine = self._task()
+        done = self._task(title="Old one")
+        task_service.complete(done)
+        task_service.create(engagement=self.eng_b, title="Theirs")
+        rows = run(crm_core.list_tasks(self.client, engagement=self.eng_a.number))
+        self.assertEqual([r["id"] for r in rows], [str(mine.pk)])
+        everything = run(crm_core.list_tasks(self.client, engagement=self.eng_a.number, status=""))
+        self.assertEqual({r["id"] for r in everything}, {str(mine.pk), str(done.pk)})
+        by_person = run(crm_core.list_tasks(self.client, assignee="rep.a@example.com"))
+        self.assertEqual([r["id"] for r in by_person], [str(mine.pk)])
+        unassigned = task_service.create(engagement=self.eng_a, title="Anyone")
+        nobody = run(crm_core.list_tasks(self.client, assignee="none", company=str(self.a.pk)))
+        self.assertEqual([r["id"] for r in nobody], [str(unassigned.pk)])
+        for args in ({}, {"assignee": "none"}, {"assignee": "me"},
+                     {"engagement": self.eng_a.number, "due": "someday"}):
+            with self.subTest(args=args), self.assertRaises(ERPValidationError):
+                run(crm_core.list_tasks(self.client, **args))
+
+    def test_complete_task_previews_then_completes_once(self):
+        task = self._task()
+        preview = run(crm_core.complete_task(self.client, task=str(task.pk)))
+        self.assertEqual((preview["error"], preview["preview"]["title"]),
+                         ("ConfirmationRequired", "Send datasheet"))
+        task.refresh_from_db()
+        self.assertEqual(task.status, "open")
+        result = run(crm_core.complete_task(self.client, task=str(task.pk), confirm=True))
+        self.assertEqual((result["written"], result["task"]["status"]), (True, "done"))
+        self.assertEqual(TaskEvent.objects.filter(task=task, event="completed").count(), 1)
+        again = run(crm_core.complete_task(self.client, task=str(task.pk), confirm=True))
+        self.assertEqual((again["written"], again["already"]), (False, "done"))
+        self.assertEqual(TaskEvent.objects.filter(task=task, event="completed").count(), 1)
+        with self.assertRaises(ERPValidationError):
+            run(crm_core.cancel_task(self.client, task=str(task.pk), confirm=True))
+        with self.assertRaises(ERPValidationError):
+            run(crm_core.complete_task(self.client, task="the datasheet one", confirm=True))
+
+    def test_cancel_task_keeps_the_task_and_its_history(self):
+        task = self._task()
+        self.assertEqual(run(crm_core.cancel_task(self.client, task=str(task.pk)))["error"],
+                         "ConfirmationRequired")
+        result = run(crm_core.cancel_task(self.client, task=str(task.pk), confirm=True))
+        self.assertEqual(result["task"]["status"], "cancelled")
+        self.assertTrue(TaskEvent.objects.filter(task=task, event="cancelled").exists())
+        with self.assertRaises(ERPValidationError):
+            run(crm_core.complete_task(self.client, task=str(task.pk), confirm=True))
+        with self.assertRaises(ERPValidationError):
+            run(crm_core.reschedule_task(self.client, task=str(task.pk), due="2030-02-01", confirm=True))
+
+    def test_reschedule_task_moves_the_due_date(self):
+        task = self._task(due=datetime.date(2030, 1, 15))
+        before = task.due_at
+        preview = run(crm_core.reschedule_task(self.client, task=str(task.pk), due="2030-02-01"))
+        self.assertEqual((preview["error"], preview["preview"]["new_due"]),
+                         ("ConfirmationRequired", "2030-02-01"))
+        task.refresh_from_db()
+        self.assertEqual(task.due_at, before)
+        result = run(crm_core.reschedule_task(self.client, task=str(task.pk), due="2030-02-01",
+                                              confirm=True))
+        self.assertTrue(result["written"])
+        task.refresh_from_db()
+        self.assertGreater(task.due_at, before)
+        self.assertEqual(task.due_tz, "Europe/Berlin")
+        self.assertEqual(TaskEvent.objects.filter(task=task, event="rescheduled").count(), 1)
+        same = run(crm_core.reschedule_task(self.client, task=str(task.pk), due="2030-02-01",
+                                            confirm=True))
+        self.assertFalse(same["written"])
+        self.assertEqual(TaskEvent.objects.filter(task=task, event="rescheduled").count(), 1)
+        with self.assertRaises(ERPValidationError):  # refused before the preview, not after it
+            run(crm_core.reschedule_task(self.client, task=str(task.pk), due="next week"))
+
+    def test_another_tenants_task_is_not_found(self):
+        theirs = task_service.create(engagement=self.eng_b, title="Theirs")
+        with self.assertRaises(ERPNotFoundError):
+            run(crm_core.complete_task(self.client, task=str(theirs.pk), company=str(self.a.pk),
+                                       confirm=True))
+        theirs.refresh_from_db()
+        self.assertEqual(theirs.status, "open")
+
+    def test_log_communication_writes_one_editable_entry_and_sends_nothing(self):
+        from django.core import mail
+
+        before = EmailLog.objects.count()
+        call = dict(
+            kind="call", direction="outbound", engagement=self.eng_a.number,
+            summary="Walked through the quote; wants net 30.", duration_minutes=12,
+            contact_address="+14155550101", contact_name="Ada Lovelace")
+        preview = run(crm_core.log_communication(self.client, **call))
+        self.assertEqual((preview["error"], preview["preview"]["engagement"]),
+                         ("ConfirmationRequired", self.eng_a.number))
+        self.assertEqual(Communication.objects.count(), 0)
+        row = run(crm_core.log_communication(self.client, confirm=True, **call))
+        comm = Communication.objects.get(pk=row["id"])
+        self.assertEqual((comm.kind, comm.direction, comm.provider, comm.is_editable),
+                         ("call", "outbound", "manual", True))
+        self.assertEqual((comm.company_id, comm.engagement_id, comm.party_id, comm.duration_seconds),
+                         (self.a.pk, self.eng_a.pk, self.ada.pk, 720))
+        person = CommunicationParticipant.objects.get(communication=comm)
+        self.assertEqual((person.role, person.party_id), ("callee", self.ada.pk))
+        self.assertEqual((len(mail.outbox), EmailLog.objects.count()), (0, before))
+        self.eng_a.refresh_from_db()
+        self.assertIsNotNone(self.eng_a.last_activity_at)
+
+    def test_log_communication_refuses_what_it_cannot_place(self):
+        before = Communication.objects.count()
+        bad = [
+            dict(kind="call", summary="x", direction="outbound"),  # nothing to hang it on
+            dict(kind="call", summary="x", engagement=self.eng_a.number),  # no direction
+            dict(kind="call", summary=" ", direction="outbound", engagement=self.eng_a.number),
+            dict(kind="note", summary="x", direction="outbound", engagement=self.eng_a.number),
+            dict(kind="carrier_pigeon", summary="x", direction="outbound", engagement=self.eng_a.number),
+            dict(kind="call", summary="x", direction="outbound", party="Ada"),
+            dict(kind="call", summary="x", direction="outbound", engagement=self.eng_a.number,
+                 party=str(self.bob.pk)),  # another tenant's party
+            dict(kind="call", summary="x", direction="outbound", engagement=self.eng_a.number,
+                 occurred_at="2999-01-01T10:00:00+00:00"),  # not yet
+            dict(kind="call", summary="x", direction="outbound", engagement=self.eng_a.number,
+                 occurred_at="2026-03-04T15:30:00"),  # whose 15:30?
+            dict(kind="call", summary="x", direction="outbound", engagement=self.eng_a.number,
+                 occurred_at="yesterday"),
+            dict(kind="call", summary="x", direction="outbound", engagement=self.eng_a.number,
+                 duration_minutes=float("nan")),
+            dict(kind="email", summary="x", direction="outbound", engagement=self.eng_a.number,
+                 duration_minutes=5),  # an email has no duration
+        ]
+        for args in bad:
+            with self.subTest(args=args), self.assertRaises((ERPValidationError, ERPNotFoundError)):
+                run(crm_core.log_communication(self.client, confirm=True, **args))
+        self.assertEqual(Communication.objects.count(), before)
+        note = run(crm_core.log_communication(self.client, kind="note", engagement=self.eng_a.number,
+                                              summary="Prefers email.", confirm=True))
+        self.assertEqual(note["direction"], "internal")
+        self.assertFalse(CommunicationParticipant.objects.filter(communication_id=note["id"]).exists())
+
+    def test_log_communication_names_the_other_side_by_kind_and_direction(self):
+        cases = [("call", "inbound", "caller"), ("email", "inbound", "from"),
+                 ("email", "outbound", "to"), ("meeting", "outbound", "attendee")]
+        for kind, direction, role in cases:
+            with self.subTest(kind=kind, direction=direction):
+                row = run(crm_core.log_communication(
+                    self.client, kind=kind, direction=direction, engagement=self.eng_a.number,
+                    summary="Spoke.", occurred_at="2026-03-04T15:30:00-05:00", confirm=True))
+                person = CommunicationParticipant.objects.get(communication_id=row["id"])
+                self.assertEqual((person.role, person.party_id), (role, self.ada.pk))
+                self.assertEqual(Communication.objects.get(pk=row["id"]).occurred_at.isoformat(),
+                                 "2026-03-04T20:30:00+00:00")
+
     def test_move_stage_requires_confirm(self):
         before = EngagementStageChange.objects.count()
         preview = run(crm_core.move_stage(self.client, engagement=self.eng_a.number, stage="negotiation"))
@@ -357,6 +508,50 @@ class CrmToolTests(TransactionTestCase):
         self.eng_a.refresh_from_db()
         self.assertNotEqual(self.eng_a.stage.key, "negotiation")
 
+    def test_win_needs_confirm_then_closes_the_deal(self):
+        preview = run(crm_core.win_engagement(self.client, engagement=self.eng_a.number))
+        self.assertEqual((preview["error"], preview["written"]), ("ConfirmationRequired", False))
+        self.assertEqual(preview["preview"]["outcome"], "won")
+        self.eng_a.refresh_from_db()
+        self.assertEqual(self.eng_a.status, "open")
+        stage = self.eng_a.stage_id
+        result = run(crm_core.win_engagement(self.client, engagement=self.eng_a.number,
+                                             note="PO received", confirm=True))
+        self.assertTrue(result["written"])
+        self.eng_a.refresh_from_db()
+        self.assertEqual((self.eng_a.status, self.eng_a.stage_id), ("won", stage))
+        # Closed is closed: neither tool closes it a second time.
+        for again in (crm_core.win_engagement(self.client, engagement=self.eng_a.number, confirm=True),
+                      crm_core.lose_engagement(self.client, engagement=self.eng_a.number,
+                                               loss_reason="price", confirm=True)):
+            with self.assertRaises(ERPValidationError):
+                run(again)
+        self.eng_a.refresh_from_db()
+        self.assertEqual(self.eng_a.status, "won")
+
+    def test_lose_keeps_the_reason_and_refuses_one_it_does_not_know(self):
+        preview = run(crm_core.lose_engagement(self.client, engagement=self.eng_a.number,
+                                               loss_reason="competitor", competitor="Acme"))
+        self.assertEqual(preview["error"], "ConfirmationRequired")
+        self.assertEqual(preview["preview"]["loss_reason"], "competitor")
+        for bad in ("", "because", "unknown"):
+            with self.subTest(reason=bad), self.assertRaises(ERPValidationError):
+                run(crm_core.lose_engagement(self.client, engagement=self.eng_a.number,
+                                             loss_reason=bad, confirm=True))
+        self.eng_a.refresh_from_db()
+        self.assertEqual(self.eng_a.status, "open")
+        with self.assertRaises(ERPValidationError) as ctx:
+            run(crm_core.lose_engagement(self.client, engagement=self.eng_a.number,
+                                         loss_reason="because", confirm=True))
+        self.assertIn("price", str(ctx.exception))  # the valid keys come back
+        result = run(crm_core.lose_engagement(
+            self.client, engagement=self.eng_a.number, loss_reason="competitor",
+            competitor="Acme", loss_notes="Cheaper panels", confirm=True))
+        self.assertTrue(result["written"])
+        self.eng_a.refresh_from_db()
+        self.assertEqual((self.eng_a.status, self.eng_a.loss_reason, self.eng_a.loss_competitor,
+                          self.eng_a.loss_notes), ("lost", "competitor", "Acme", "Cheaper panels"))
+
     def test_move_stage_ambiguous_engagement_writes_nothing(self):
         engagement_service.create(company=self.a, party=self.ada, title="Ada — solar array phase 2")
         before = EngagementStageChange.objects.count()
@@ -370,7 +565,9 @@ class McpCrmToolTests(SimpleTestCase):
     def test_crm_tools_registered(self):
         names = {tool.name for tool in run(mcp_adapter.mcp.list_tools())}
         self.assertTrue({"my_overdue", "my_day", "list_engagements", "find_engagement", "get_engagement",
-                         "draft_follow_up", "create_task", "move_stage", "find_staff"} <= names)
+                         "draft_follow_up", "create_task", "move_stage", "find_staff", "list_tasks",
+                         "complete_task", "cancel_task", "reschedule_task", "log_communication",
+                         "win_engagement", "lose_engagement"} <= names)
 
     def test_ambiguous_for_user_rendered_as_the_envelope(self):
         envelope = {"match_quality": "ambiguous", "item": None, "message": "Two staff.",

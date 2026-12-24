@@ -33,6 +33,7 @@ from orders.models import Order, Quote, QuoteLineItem, SalesInvoice
 
 
 @patch("orders.posting.post_sales_invoice")  # posting rules are accounting's tests
+@patch("orders.posting.require_sales_invoice_rule")  # the pre-send check for that rule, likewise
 @patch("documents.services.pdf.render_quote_pdf", return_value=b"%PDF")
 @patch("documents.services.pdf.render_invoice_pdf", return_value=b"%PDF")
 class DoubleSubmitServerGuardTests(TestCase):

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fincas"
-version = "0.5.1"
+version = "0.6.0"
 description = "Open-source Django ERP with a headless Qwik storefront that runs on it: orders, invoicing, accounting, inventory and CRM"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -81,7 +81,7 @@ mcp = [
 # project-level templates/static, and golden_erp.addons: the CRM adapters a
 # downstream lists in GOLDEN_PLUGINS) and the Django app packages as top-level
 # packages. Top-level `addons` is only the deprecated import shim for the old
-# spelling (#120), removed in v0.6.0; top-level `erp_assist` is the same kind of
+# spelling (#120), removed in v0.7.0; top-level `erp_assist` is the same kind of
 # shim for the tool library, now golden_erp.addons.mcp_server.tools. config/ is golden's own project shell and is never shipped: a
 # downstream project has its own config package.
 [tool.setuptools.packages.find]
@@ -113,7 +113,7 @@ include = [
     "reporting", "reporting.*",
     "unify", "unify.*",
     "webhooks", "webhooks.*",
-    "addons",  # deprecated alias of golden_erp.addons; remove in v0.6.0
+    "addons",  # deprecated alias of golden_erp.addons; remove in v0.7.0
 ]
 exclude = [
     "config", "config.*",

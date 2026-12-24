@@ -38,7 +38,7 @@ from django.core.exceptions import ImproperlyConfigured
 _BASE_PLUGIN = "core.plugins.base.BasePlugin"
 
 #: The addons moved from top-level ``addons`` to ``golden_erp.addons`` (#120).
-#: REMOVE IN v0.6.0, with the ``addons`` shim package.
+#: REMOVE IN v0.7.0, with the ``addons`` shim package.
 LEGACY_ADDONS_PREFIX = "addons"
 ADDONS_PREFIX = "golden_erp.addons"
 

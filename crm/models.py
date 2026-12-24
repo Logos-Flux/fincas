@@ -567,6 +567,7 @@ class Engagement(OwnerTeamStamped, BaseModel):
         permissions = [
             ("manage_pipelines", "Can create and edit pipelines and stages"),
             ("reopen_engagement", "Can reopen a won or lost engagement"),
+            ("close_engagement", "Can mark an engagement won or lost"),
             ("reassign_engagement", "Can change another user's engagement owner"),
         ]
 

@@ -1,6 +1,6 @@
 """The assistant tool library lives in the MCP server add-on.
 
-Two promises: the old name ``erp_assist`` still imports (REMOVE IN v0.6.0 with
+Two promises: the old name ``erp_assist`` still imports (REMOVE IN v0.7.0 with
 ``erp_assist/__init__.py``), and the project runs where the ``mcp`` package is
 not installed and the add-on is off.
 """
@@ -39,7 +39,7 @@ class OldNameTests(SimpleTestCase):
         messages = [str(w.message) for w in caught if issubclass(w.category, DeprecationWarning)]
         self.assertEqual(len(messages), 1)
         self.assertIn(NEW, messages[0])
-        self.assertIn("v0.6.0", messages[0])
+        self.assertIn("v0.7.0", messages[0])
 
     def test_old_and_new_names_are_one_module(self):
         with warnings.catch_warnings():

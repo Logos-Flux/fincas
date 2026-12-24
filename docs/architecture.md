@@ -99,7 +99,7 @@ see [crm/adapters.md](crm/adapters.md), and the MCP server add-on with the
 assistant tool library, `golden_erp.addons.mcp_server.tools`, which exposes ERP
 operations as tools over the REST API; see
 [mcp-single-door.md](mcp-single-door.md)). `erp_assist` is the tool library's
-old name and imports the same modules until v0.6.0.
+old name and imports the same modules until v0.7.0.
 
 ### Cross-cutting rules
 

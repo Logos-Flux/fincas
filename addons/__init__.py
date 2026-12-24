@@ -1,6 +1,6 @@
 """Deprecated alias: the addons moved to ``golden_erp.addons`` (#120).
 
-REMOVE IN v0.6.0. This package exists through the 0.5.x releases so that settings and
+REMOVE IN v0.7.0. This package exists through the 0.5.x and 0.6.x releases so that settings and
 code written against v0.4 (``GOLDEN_PLUGINS = ["addons.gmail.plugin.GmailPlugin"]``,
 ``from addons.klaviyo import values``) keep working while they are updated.
 
@@ -29,7 +29,7 @@ NEW = "golden_erp.addons"
 
 warnings.warn(
     "The top-level 'addons' package is deprecated and will be removed in "
-    "v0.6.0; import 'golden_erp.addons' instead (and spell GOLDEN_PLUGINS "
+    "v0.7.0; import 'golden_erp.addons' instead (and spell GOLDEN_PLUGINS "
     "entries 'golden_erp.addons.<x>.plugin.<Class>').",
     DeprecationWarning,
     stacklevel=2,

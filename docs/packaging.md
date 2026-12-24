@@ -9,9 +9,9 @@ are called Fincas. Proof that the wheel works on its own: `make package-check`
 ## Installing from PyPI
 
 ```bash
-pip install "fincas==0.5.1"            # runtime
-pip install "fincas[prod]==0.5.1"      # plus uvicorn, gunicorn, sentry-sdk
-pip install "fincas[prod,mcp]==0.5.1"  # plus the MCP library
+pip install "fincas==0.6.0"            # runtime
+pip install "fincas[prod]==0.6.0"      # plus uvicorn, gunicorn, sentry-sdk
+pip install "fincas[prod,mcp]==0.6.0"  # plus the MCP library
 ```
 
 **Pin an exact version.** Fincas ships migrations with every release, and an
@@ -51,8 +51,8 @@ repository's must never be importable under that name.
 **Your project must not have its own top-level `addons` package.** Before
 0.4.1 the shipped add-ons were a top-level `addons` package; they now live in
 `golden_erp.addons`, and the wheel ships a top-level `addons` only as a
-deprecated alias through 0.5.x (it warns, and resolves `addons.<x>` to the same
-module objects as `golden_erp.addons.<x>`; removed in 0.6.0). Two packages of
+deprecated alias through 0.6.x (it warns, and resolves `addons.<x>` to the same
+module objects as `golden_erp.addons.<x>`; removed in 0.7.0). Two packages of
 one name shadow each other: whichever is first on `sys.path` wins, and the
 other's plugins fail to import. Put your plugins in a package with your
 project's own name.
@@ -69,7 +69,7 @@ library, which only the MCP server add-on and the staff chat's in-process tools
 need: without it the project runs, the add-on cannot be enabled, and the chat
 answers without ERP tools unless `CHAT_TOOLS_VIA_MCP` points it at a server
 (system check `chat.W001`). The container image installs it. `erp_assist` ships
-as an import alias of `golden_erp.addons.mcp_server.tools` until v0.6.0. The include list is explicit in `pyproject.toml`; a
+as an import alias of `golden_erp.addons.mcp_server.tools` until v0.7.0. The include list is explicit in `pyproject.toml`; a
 new app package must be added there or it will not ship.
 
 ## Downstream settings and URLs

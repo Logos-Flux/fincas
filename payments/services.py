@@ -36,6 +36,27 @@ def _provider_for(gateway_id: str) -> str:
     return mapping.get(gateway_id, Payment.PaymentProvider.OTHER)
 
 
+def _paid_on(invoice) -> date:
+    """The day the invoice was paid off: its latest settled payment's date.
+
+    A check recorded in December for a deposit made in August paid the
+    invoice in August; stamping today would put the receipt in the wrong
+    month on every report that reads ``paid_date``. Falls back to today when
+    no settled payment carries a date.
+    """
+    latest = (
+        invoice.payments.filter(
+            status__in=(Payment.Status.CAPTURED, Payment.Status.SETTLED),
+            payment_type=Payment.PaymentType.PAYMENT,
+            payment_date__isnull=False,
+        )
+        .order_by("-payment_date")
+        .values_list("payment_date", flat=True)
+        .first()
+    )
+    return timezone.localtime(latest).date() if latest else date.today()
+
+
 def _settle_invoice_and_order(invoice, order) -> None:
     """Recompute amount_paid/balance_due from the settled payment ledger.
 
@@ -58,7 +79,7 @@ def _settle_invoice_and_order(invoice, order) -> None:
     if invoice.balance_due <= 0:
         invoice.status = InvoiceModel.Status.PAID
         if not invoice.paid_date:
-            invoice.paid_date = date.today()
+            invoice.paid_date = _paid_on(invoice)
     else:
         invoice.status = InvoiceModel.Status.PARTIAL
         invoice.paid_date = None
@@ -122,7 +143,7 @@ def settle_invoice(invoice) -> None:
         if invoice.balance_due <= 0:
             invoice.status = InvoiceModel.Status.PAID
             if not invoice.paid_date:
-                invoice.paid_date = date.today()
+                invoice.paid_date = _paid_on(invoice)
         elif applied > 0:
             invoice.status = InvoiceModel.Status.PARTIAL
             invoice.paid_date = None
@@ -341,6 +362,13 @@ def record_payment(
             if existing is not None:
                 return existing
         invoice = type(invoice).objects.select_for_update().select_related("order").get(pk=invoice.pk)
+        if idempotency_key:
+            # Again, now that the invoice is locked: a retry that arrived
+            # while the first attempt was still in flight found no row above,
+            # waited here, and must not record the payment a second time.
+            existing = Payment.objects.filter(idempotency_key=idempotency_key).first()
+            if existing is not None:
+                return existing
         balance = Decimal(invoice.balance_due or 0)
         if amount > balance:
             raise PaymentRefused(
@@ -443,6 +471,13 @@ def refund_payment(
                 return existing
         # Lock the row alone (invoice is nullable: no select_related under FOR UPDATE on Postgres).
         parent = Payment.objects.select_for_update().get(pk=payment.pk)
+        if idempotency_key:
+            # Again under the parent's lock: see record_payment.
+            existing = Payment.objects.filter(
+                idempotency_key=idempotency_key, payment_type=Payment.PaymentType.REFUND
+            ).first()
+            if existing is not None:
+                return existing
         left = refundable_amount(parent)
         if left <= 0:
             raise RefundRefused(f"{parent.payment_number} is not a settled payment with anything left to refund.")

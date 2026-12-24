@@ -21,6 +21,15 @@ def _entity_name(invoice) -> str:
     )[:255]
 
 
+def require_sales_invoice_rule(company) -> None:
+    """Raise ``NoPostingRule`` unless ``company`` can post a sales invoice.
+
+    For a caller that does something irreversible before the posting (the
+    email that issues a draft invoice): ask first, act second.
+    """
+    rule_for(company, DocumentPostingRule.DocType.SALES_INVOICE)
+
+
 def post_sales_invoice(invoice) -> JournalEntry | None:
     """DR AR (grand); CR revenue + tax + shipping; DR discount (if any).
 

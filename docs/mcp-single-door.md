@@ -125,7 +125,7 @@ chat uses.
 ### How step 5 is built
 
 - **The tool library is `golden_erp.addons.mcp_server.tools`.** Same modules, same tools; only
-  the path changed. `erp_assist` is kept as an import alias until v0.6.0: it warns once and hands
+  the path changed. `erp_assist` is kept as an import alias until v0.7.0: it warns once and hands
   out the same module objects, so no tool is registered twice. Run the stdio adapter as
   `python -m golden_erp.addons.mcp_server.tools.mcp_adapter`; `python -m` does not work through
   the alias.
@@ -180,12 +180,56 @@ and have been opened, each to a role that holds the permission named here:
   company. With `products.view_product` it reads the whole catalog of its company, so it can
   read back a hidden product it wrote. The storefront identity still never writes.
 - `move_stage`: the engagement `move` action is in the contract as `crm.change_engagement`.
-  `win`, `lose` and `reopen` stay closed.
+- `win_engagement`, `lose_engagement`: need `crm.close_engagement`, a permission that exists
+  only for closing a deal, so a role that may move stages does not also decide outcomes.
+  Both preview without `confirm=True`, refuse a deal that is already closed, and `lose`
+  takes a `GOLDEN_LOSS_REASONS` key (`unknown` refused; an unknown key comes back with the
+  valid ones). `reopen` stays closed: it needs a signed-in person.
+- `list_tasks`, `complete_task`, `cancel_task`, `reschedule_task`: a task's `complete`,
+  `cancel` and `reopen` actions are in the contract as `crm.change_task` (they are edits of
+  the task; no custom permission). The three writers preview without `confirm=True`. There
+  is no reopen tool, though a key holding `crm.change_task` may call the action.
+- `log_communication`: `POST communications/` with `communications.add_communication`,
+  which a role already needed to log by hand. It records a call, meeting, note or a message
+  a person sent themselves (provider `manual`, editable) and sends nothing. It previews
+  without `confirm=True`, because an entry cannot be deleted and moves the deal's
+  last-activity time for good, and it refuses a future or offset-less `occurred_at`.
+  `staff_chat_role()` gains `crm.change_task` and `communications.add_communication`;
+  pass them in `without` to withhold them.
+- `receive_purchase_order`: needs `purchasing.receive_purchaseorder`, a permission that
+  exists only for receiving, because it moves stock and posts to the ledger. It goes
+  through `purchasing.services.receive_purchase_order`, the service behind the PO page's
+  "Receive": quantities over what is still to come, a foreign line, a closed PO or a closed
+  period are refused before anything is written. The tool derives an idempotency key from
+  the PO, the lines (quantities to the thousandth), the note and the tracking number, so a
+  call retried after a timeout finds its receipt instead of receiving twice, and says
+  `already_recorded` instead of reporting a second receipt. Without `confirm=True` it
+  reads the PO and returns a preview. A key may not receive against a PO still in draft
+  or waiting for approval. `create_receipt` remains a bare header
+  (no lines, no stock) and now says so. `staff_chat_role()` includes the new permissions;
+  pass them in `without` to keep the chat from receiving stock or closing deals.
 - `send_order_confirmation`: needs `orders.send_order_confirmation`, a permission that exists
   only for this. Holding `change_order` does not send mail. The action sends one email per
   order, to the customer on the order: the sent mark cannot be cleared through the API, the
   customer must belong to the same company, and a service account is refused for an order
   that is incomplete, canceled, declined or disputed.
+- `record_invoice_payment`, `refund_payment`: each needs a permission that exists only for
+  it, `payments.record_payment` and `payments.refund_payment`, because both post to the
+  ledger. Holding `add_payment` or `change_salesinvoice` does not book money. Both go
+  through the services the invoice page uses, take an idempotency key, and need
+  `confirm=True` from the model. `staff_chat_role()` includes the two permissions; pass
+  them in `without` to keep the chat from booking money.
+- `send_invoice_email`, `send_quote_email`: each needs `orders.send_invoice_email` /
+  `orders.send_quote_email`, permissions that exist only for the send. One send per
+  document unless the call says `resend`; a key sends only to an address on file for the
+  customer (the customer and that customer's contacts), so a model that is talked into
+  a recipient cannot mail a document out of the company; the refusal does not list the
+  addresses that are on file. A quote waiting for approval, or flagged `requires_approval`
+  and not yet approved, is refused. That is a check on the send, not an approval
+  workflow: `change_quote` can still move the status. The first send of a draft invoice
+  issues it, and is refused before sending (`no_posting_rule`, `period_closed`) when the
+  posting could not follow. A failed send answers `failed` without the mail provider's
+  own error text, which stays in the email log.
 
 Known and accepted for now:
 

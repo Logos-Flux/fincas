@@ -108,7 +108,7 @@ def _resolve_plugin_class(entry: Any) -> Type[BasePlugin]:
             message = (
                 f"GOLDEN_PLUGINS entry {entry!r} uses the deprecated 'addons' "
                 f"package; spell it {canonical_plugin_path(entry)!r}. The old "
-                "spelling stops working in v0.6.0."
+                "spelling stops working in v0.7.0."
             )
             warnings.warn(message, DeprecationWarning, stacklevel=2)
             logger.warning(message)

@@ -11,14 +11,17 @@ Every function talks to the staff API (``/api/v1/crm/``). Three rules:
   applies its own record rules to that profile (``crm/queues/<id>/``).
 - **One tenant per call.** The key reads every tenant, so each call is pinned
   to one: the person's company, the engagement's, or ``company`` when given.
-  Every list and detail request carries ``company=<uuid>``, so the server
-  never returns another tenant's rows.
+  A list or detail request carries ``company=<uuid>`` whenever one is known,
+  so the server never returns another tenant's rows; a task or engagement
+  named by its id alone is read as the key may read it.
 - **Proposals write nothing.** ``draft_follow_up`` only reads (``GET``) and
   returns text plus the calls a human would confirm. It refuses when the
   recipient's address is suppressed (``parties.consent.can_contact``) and
-  never lists an erased party. The two write tools go through the services
-  behind the API: ``create_task`` (``POST tasks/``) and ``move_stage``
-  (``POST engagements/<id>/move/``, only with ``confirm=True``).
+  never lists an erased party. The write tools go through the services
+  behind the API: ``create_task`` (``POST tasks/``), and, only with
+  ``confirm=True`` after a preview, ``move_stage``, ``win_engagement``,
+  ``lose_engagement``, ``complete_task``, ``cancel_task``,
+  ``reschedule_task`` and ``log_communication``.
 
 Outputs use canonical field names and keys, never tenant labels (spec 3.4).
 
@@ -440,6 +443,209 @@ async def create_task(
     return await client.post(TASKS_URL, json=payload)
 
 
+async def list_tasks(client: ERPClient, *, engagement: str | None = None, assignee: str | None = None,
+                     status: str | None = "open", due: str | None = None,
+                     company: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
+    """Tasks through ``GET tasks/``: by engagement (id or exact number),
+    assignee (staff email or profile id, or ``none`` for unassigned), status
+    (``open`` for every open status) and due window."""
+    company = _check_company(company)
+    if assignee == "me":
+        raise ERPValidationError("'me' is not available to the assistant: pass the person's email.")
+    if not (engagement or company or (assignee and assignee != "none")):
+        raise ERPValidationError("Narrow the list: give an engagement, an assignee or a company.")
+    params: dict[str, Any] = {"status": status, "due": due}
+    if engagement:
+        eng = await resolve_engagement(client, engagement, company=company)
+        params["engagement"] = eng["id"]
+        company = eng["company"]
+    if assignee == "none":
+        params["assignee"] = "none"
+    elif assignee:
+        person = await resolve_staff(client, assignee, company=company, what="assignee")
+        params["assignee"] = person["id"]
+        company = company or person["company"]
+    rows = await client.list(TASKS_URL, params=_scoped(params, company), max_items=limit)
+    return [_task_brief(r) for r in rows]
+
+
+async def _task(client: ERPClient, task: str, company: str | None) -> dict[str, Any]:
+    if not _is_uuid(task):
+        raise ERPValidationError(
+            f"task must be a task id (uuid), not {task!r}. Find it with list_tasks, my_day or get_engagement."
+        )
+    return await client.get(f"{TASKS_URL}{task}/", params=_scoped(None, _check_company(company)))
+
+
+def _unconfirmed(action: str, preview: dict[str, Any]) -> dict[str, Any]:
+    return {"error": "ConfirmationRequired", "written": False, "preview": preview,
+            "message": f"Refusing to {action} without explicit confirm=True. Show the user the "
+                       "preview; call again with confirm=True once they agree."}
+
+
+async def complete_task(client: ERPClient, *, task: str, company: str | None = None,
+                        confirm: bool = False) -> dict[str, Any]:
+    """Mark a task done through ``POST tasks/<id>/complete/`` (``crm.tasks.complete``).
+
+    Without ``confirm=True`` nothing is written and the task comes back.
+    """
+    row = await _task(client, task, company)
+    if row.get("status") == "done":
+        return {"written": False, "already": "done", "task": _task_brief(row)}
+    if row.get("status") == "cancelled":
+        raise ERPValidationError("That task was canceled; a person reopens it in the ERP first.")
+    if confirm is not True:
+        return _unconfirmed("complete the task", _task_brief(row))
+    done = await client.post(f"{TASKS_URL}{row['id']}/complete/", json={})
+    return {"written": True, "task": _task_brief(done)}
+
+
+async def cancel_task(client: ERPClient, *, task: str, company: str | None = None,
+                      confirm: bool = False) -> dict[str, Any]:
+    """Cancel a task through ``POST tasks/<id>/cancel/`` (the history is kept).
+
+    Without ``confirm=True`` nothing is written and the task comes back.
+    """
+    row = await _task(client, task, company)
+    if row.get("status") == "cancelled":
+        return {"written": False, "already": "cancelled", "task": _task_brief(row)}
+    if row.get("status") == "done":
+        raise ERPValidationError("That task is already done; it is not canceled afterwards.")
+    if confirm is not True:
+        return _unconfirmed("cancel the task", _task_brief(row))
+    gone = await client.post(f"{TASKS_URL}{row['id']}/cancel/", json={})
+    return {"written": True, "task": _task_brief(gone)}
+
+
+async def reschedule_task(client: ERPClient, *, task: str, due: str, due_tz: str | None = None,
+                          company: str | None = None, confirm: bool = False) -> dict[str, Any]:
+    """Move a task's due time through ``PATCH tasks/<id>/`` (``crm.tasks.reschedule``).
+
+    Without ``confirm=True`` nothing is written and the preview comes back.
+    """
+    import datetime
+
+    due = (due or "").strip()
+    try:  # before the preview: the user should not confirm a date the ERP will refuse
+        datetime.date.fromisoformat(due) if len(due) == 10 else datetime.datetime.fromisoformat(due)
+    except ValueError:
+        raise ERPValidationError(
+            f'due must be "YYYY-MM-DD" or an ISO datetime, not {due!r}.') from None
+    row = await _task(client, task, company)
+    if row.get("status") in ("done", "cancelled"):
+        raise ERPValidationError(f"That task is {row.get('status')}; only an open task is rescheduled.")
+    if confirm is not True:
+        return _unconfirmed("reschedule the task", {**_task_brief(row), "new_due": due,
+                                                    "new_due_tz": due_tz or row.get("due_tz") or ""})
+    body: dict[str, Any] = {"due": due}
+    if due_tz:
+        body["due_tz"] = due_tz
+    moved = await client.patch(f"{TASKS_URL}{row['id']}/", json=body)
+    changed = (moved.get("due_at"), moved.get("all_day")) != (row.get("due_at"), row.get("all_day"))
+    return {"written": changed, "task": _task_brief(moved)}
+
+
+#: role of the other side on a logged communication, by (kind, direction).
+_OTHER_SIDE = {("call", "inbound"): "caller", ("call", "outbound"): "callee",
+               ("meeting", "inbound"): "attendee", ("meeting", "outbound"): "attendee"}
+
+
+async def log_communication(
+    client: ERPClient,
+    *,
+    kind: str,
+    summary: str,
+    direction: str | None = None,
+    engagement: str | None = None,
+    party: str | None = None,
+    subject: str | None = None,
+    body_text: str | None = None,
+    occurred_at: str | None = None,
+    duration_minutes: float | None = None,
+    contact_address: str | None = None,
+    contact_name: str | None = None,
+    company: str | None = None,
+    confirm: bool = False,
+) -> dict[str, Any]:
+    """Log a communication that already happened (a call, a meeting, an
+    email or text someone sent themselves, a note) through
+    ``POST communications/`` and so ``communications.ingest.record``
+    (provider ``manual``, editable afterwards). Sends nothing.
+
+    It hangs on an engagement (id or exact number), a party (id), or both;
+    with only an engagement the party is the engagement's, and with only a
+    party the ERP attaches it to that party's one open engagement, if there
+    is exactly one. Without ``confirm=True`` nothing is written and the
+    preview comes back: an entry cannot be deleted and it moves the deal's
+    last-activity time, which never moves back.
+    """
+    import datetime
+
+    company = _check_company(company)
+    kind = (kind or "").strip().lower()
+    if not kind:
+        raise ERPValidationError("kind is required: call, meeting, email, sms, linkedin or note.")
+    if not (summary or "").strip():
+        raise ERPValidationError("summary is required: one or two sentences on what was said.")
+    direction = (direction or ("internal" if kind == "note" else "")).strip().lower()
+    if direction not in ("inbound", "outbound", "internal"):
+        raise ERPValidationError(
+            "direction is required: inbound (they contacted us), outbound (we contacted them) "
+            "or internal (a note)."
+        )
+    if not engagement and not party:
+        raise ERPValidationError("Give an engagement (id or number) or a party id to log it against.")
+    if party and not _is_uuid(party):
+        raise ERPValidationError(f"party must be a party id (uuid), not {party!r}. Find it with find_party.")
+    eng = await resolve_engagement(client, engagement, company=company) if engagement else None
+    tenant = eng["company"] if eng else company
+    who = party or (eng.get("party") if eng else None)
+    now = datetime.datetime.now(datetime.UTC)
+    if occurred_at:
+        try:
+            when = datetime.datetime.fromisoformat(str(occurred_at).strip())
+        except ValueError:
+            raise ERPValidationError(
+                f"occurred_at must be an ISO datetime with its offset, not {occurred_at!r}.") from None
+        if when.tzinfo is None:
+            raise ERPValidationError(
+                "occurred_at needs its UTC offset (2026-03-04T15:30:00-05:00): without one the "
+                "ERP would read it in the server's time zone, not the user's.")
+        if when > now + datetime.timedelta(minutes=5):
+            raise ERPValidationError(
+                "occurred_at is in the future. This logs something that already happened; a "
+                "planned call or meeting is a task (create_task).")
+    else:
+        when = now
+    payload: dict[str, Any] = {
+        "kind": kind, "direction": direction, "summary": summary.strip(),
+        "occurred_at": when.isoformat(timespec="seconds"),
+    }
+    if duration_minutes is not None:
+        if isinstance(duration_minutes, bool) or not 0 <= float(duration_minutes) <= 24 * 60:
+            raise ERPValidationError("duration_minutes must be between 0 and 1440.")
+        payload["duration_seconds"] = int(round(float(duration_minutes) * 60))
+    address = (contact_address or "").strip()
+    if (who or address) and direction != "internal":
+        role = _OTHER_SIDE.get((kind, direction), "from" if direction == "inbound" else "to")
+        payload["participant_input"] = [{"role": role, "party": who, "address": address,
+                                         "display_name": (contact_name or "").strip()}]
+    optional = {"engagement": eng["id"] if eng else None, "party": who, "subject": subject,
+                "body_text": body_text, "company": tenant}
+    payload.update({k: v for k, v in optional.items() if v})
+    if confirm is not True:
+        preview = {k: payload.get(k) for k in ("kind", "direction", "occurred_at", "summary", "subject",
+                                               "duration_seconds", "party")}
+        preview["engagement"] = eng.get("number") if eng else None
+        preview["engagement_title"] = eng.get("title") if eng else None
+        preview["contact"] = (contact_name or "").strip() or address or None
+        return _unconfirmed("log the communication", preview)
+    row = await client.post(COMMUNICATIONS_URL, json=payload)
+    keys = ("id", "kind", "direction", "status", "subject", "summary", "occurred_at",
+            "duration_seconds", "engagement", "party", "is_editable")
+    return {k: row.get(k) for k in keys}
+
+
 async def _stage_for(client: ERPClient, eng: dict[str, Any], stage: str) -> dict[str, Any]:
     tenant = eng["company"]
     if _is_uuid(stage):
@@ -491,8 +697,67 @@ async def move_stage(client: ERPClient, *, engagement: str, stage: str, note: st
     return {"written": result.get("change") is not None, "change": result.get("change"),
             "needs_close": result.get("needs_close") or "", "engagement": _engagement_brief(moved),
             "message": ("The stage suggests closing as " + result["needs_close"] + ": a person "
-                        "confirms the outcome in the ERP; this tool never closes.")
+                        "confirms the outcome; this tool never closes. Use win_engagement / "
+                        "lose_engagement once they have.")
             if result.get("needs_close") else ""}
+
+
+async def _closing(client: ERPClient, *, engagement: str, outcome: str, body: dict[str, Any],
+                   company: str | None, confirm: bool) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """The engagement to close, and the refusal to return instead (or None)."""
+    company = _check_company(company)
+    eng = await resolve_engagement(client, engagement, company=company)
+    if eng.get("status") not in (None, "open"):
+        raise ERPValidationError(
+            f"{eng.get('number') or 'The engagement'} is already {eng.get('status')}; a person "
+            "reopens it in the ERP before it can be closed again."
+        )
+    if confirm is True:
+        return eng, None
+    preview = {"engagement": eng["id"], "number": eng.get("number"), "title": eng.get("title"),
+               "status": eng.get("status"), "stage": eng.get("stage_key"), "outcome": outcome, **body}
+    return eng, {"error": "ConfirmationRequired", "written": False, "preview": preview,
+                 "message": f"Refusing to mark the engagement {outcome} without explicit confirm=True. "
+                            "Show the user the preview; call again with confirm=True once they agree."}
+
+
+def _closed(result: dict[str, Any]) -> dict[str, Any]:
+    return {"written": result.get("change") is not None, "change": result.get("change"),
+            "engagement": _engagement_brief(result.get("engagement") or {})}
+
+
+async def win_engagement(client: ERPClient, *, engagement: str, note: str | None = None,
+                         company: str | None = None, confirm: bool = False) -> dict[str, Any]:
+    """Mark an open engagement won through ``POST engagements/<id>/win/``.
+
+    Without ``confirm=True`` nothing is written and the preview comes back.
+    """
+    body = {"note": note or ""}
+    eng, refusal = await _closing(client, engagement=engagement, outcome="won", body=body,
+                                  company=company, confirm=confirm)
+    if refusal is not None:
+        return refusal
+    return _closed(await client.post(f"{ENGAGEMENTS_URL}{eng['id']}/win/", json=body))
+
+
+async def lose_engagement(client: ERPClient, *, engagement: str, loss_reason: str,
+                          competitor: str | None = None, loss_notes: str | None = None,
+                          note: str | None = None, company: str | None = None,
+                          confirm: bool = False) -> dict[str, Any]:
+    """Mark an open engagement lost through ``POST engagements/<id>/lose/``.
+
+    Without ``confirm=True`` nothing is written and the preview comes back.
+    """
+    reason = (loss_reason or "").strip()
+    if not reason:
+        raise ERPValidationError("loss_reason is required: price, competitor, timing, budget, ...")
+    body = {"loss_reason": reason, "loss_competitor": (competitor or "").strip(),
+            "loss_notes": loss_notes or "", "note": note or ""}
+    eng, refusal = await _closing(client, engagement=engagement, outcome="lost", body=body,
+                                  company=company, confirm=confirm)
+    if refusal is not None:
+        return refusal
+    return _closed(await client.post(f"{ENGAGEMENTS_URL}{eng['id']}/lose/", json=body))
 
 
 # --- reports (Phase 6 step 7) ----------------------------------------------------------
